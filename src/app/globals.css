@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #16211f;
+  --color-muted: #52605b;
+  --color-line: #d6dedb;
+  --color-field: #87948f;
+  --color-paper: #f3f6f5;
+  --color-card: #ffffff;
+  --color-brand: #1d4d44;
+  --color-brand-dark: #143830;
+  --color-soft: #e2eeea;
+  --color-warn: #7a4a00;
+  --color-warn-soft: #fcf0da;
+  --color-alert: #9c281d;
+  --color-alert-soft: #fbe9e6;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-statement: ui-serif, Charter, "Iowan Old Style", Georgia, Cambria, serif;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid #2b7f70;
+    outline-offset: 2px;
+  }
+  h1:focus,
+  h2:focus {
+    outline: none;
+  }
+  textarea {
+    field-sizing: content;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  html,
+  body {
+    background: white !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block;
+  }
+  .recap-paper {
+    border: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    max-width: none !important;
+  }
+  .keep {
+    break-inside: avoid;
+  }
+  .recap-paper h2 {
+    break-after: avoid;
+  }
+  thead {
+    display: table-header-group;
+  }
+}

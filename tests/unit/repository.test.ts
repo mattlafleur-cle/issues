@@ -1,0 +1,296 @@
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { elapsed } from "@/domain/clock";
+import { buildAudienceView, buildSharedRecap, recapToText } from "@/domain/projection";
+import type { OutcomeKind, SolveDraft } from "@/domain/types";
+import { createIdbAdapter } from "@/storage/idb";
+import { createRepository, type Repository, type TeamRepository } from "@/storage/repository";
+
+const MIN = 60_000;
+let clock: number;
+let repo: Repository;
+let adapter: ReturnType<typeof createIdbAdapter>;
+let dbCount = 0;
+
+beforeEach(async () => {
+  clock = Date.parse("2026-01-28T15:00:00Z");
+  adapter = createIdbAdapter(`test-${dbCount++}`);
+  repo = createRepository(adapter, { now: () => clock });
+  await repo.prepare();
+});
+
+async function newTeam(clientName: string, playbookId = "pb-weekly-55") {
+  const { client, team } = await repo.createClient({
+    clientName,
+    teamName: "Leaders",
+    playbookId,
+    roster: ["Ana", "Ben"],
+    timeZone: "America/New_York",
+  });
+  const t = repo.team(client.id, team.id);
+  return { t, client, team, people: (await t.load()).people };
+}
+
+async function start(t: TeamRepository, extra = {}) {
+  const w = await t.load();
+  return t.startSession({
+    meetingName: "Weekly IDS",
+    date: "2026-01-28",
+    facilitator: "Advisor",
+    scribeId: null,
+    attendeeIds: w.people.map((p) => p.id),
+    durationMin: w.team.settings.content.timing.durationMin,
+    ...extra,
+  });
+}
+
+const work = async (t: TeamRepository, sessionId: string, issueId: string) =>
+  (await t.load()).sessionIssues.find((s) => s.id === `${sessionId}:${issueId}`)!;
+
+async function draftFor(t: TeamRepository, sessionId: string, issueId: string, outcome: OutcomeKind, patch: Partial<SolveDraft> = {}) {
+  return { ...(await work(t, sessionId, issueId)).draft, outcome, ...patch };
+}
+
+const act = (key: string, ownerId: string, dueDate = "2026-02-04") => ({ key, description: `Do ${key}`, ownerId, dueDate });
+
+describe("reuse and isolation", () => {
+  it("starts a client with structure only and keeps its changes to itself", async () => {
+    const { client, team } = await repo.createClient({ clientName: "New", teamName: "One", playbookId: "pb-weekly-55", timeZone: "UTC" });
+    const t = repo.team(client.id, team.id);
+    const w = await t.load();
+    for (const key of ["people", "issues", "sessions", "decisions", "actions", "relationships"] as const) expect(w[key]).toEqual([]);
+    const other = await newTeam("Other");
+    const content = structuredClone(w.team.settings.content);
+    content.stages[0]!.prompts = ["Only here"];
+    await t.updateSettings({ content });
+    const home = await repo.home();
+    expect(JSON.stringify(home.playbooks)).not.toContain("Only here");
+    expect(JSON.stringify(await other.t.load())).not.toContain("Only here");
+  });
+
+  it("applies a newer playbook only on request and only to future sessions", async () => {
+    const copy = await repo.duplicatePlaybook("pb-weekly-55");
+    const { t } = await newTeam("A", copy.id);
+    const session = await start(t);
+    const content = structuredClone(copy.content);
+    content.prioritize.question = "Changed?";
+    await repo.updatePlaybook(copy.id, { content });
+    expect((await t.load()).team.settings.content.prioritize.question).not.toBe("Changed?");
+    await t.applyPlaybook(copy.id);
+    const w = await t.load();
+    expect(w.team.settings.content.prioritize.question).toBe("Changed?");
+    expect(w.team.settings.source.version).toBe(2);
+    expect(w.sessions.find((s) => s.id === session.id)!.content.prioritize.question).not.toBe("Changed?");
+  });
+
+  it("protects shipped playbooks", async () => {
+    await expect(repo.updatePlaybook("pb-weekly-55", { name: "X" })).rejects.toThrow(/Duplicate/);
+  });
+
+  it("rejects every kind of reference that crosses a client or a team", async () => {
+    const a = await newTeam("A");
+    const b = await newTeam("B");
+    const sibling = await repo.addTeam(a.client.id, "Second", "pb-weekly-60", "UTC");
+    const s = repo.team(a.client.id, sibling.id);
+    const issueA = await a.t.addIssue({ title: "A issue" });
+    const issueB = await b.t.addIssue({ title: "B issue" });
+    const issueS = await s.addIssue({ title: "Sibling issue" });
+    const session = await start(a.t);
+    const denied = [
+      () => a.t.linkIssues(issueA.id, issueB.id),
+      () => a.t.linkIssues(issueB.id, issueA.id),
+      () => a.t.linkIssues(issueA.id, issueS.id),
+      () => a.t.updateIssue(issueB.id, { title: "x" }),
+      () => a.t.addIssue({ title: "x", submitterId: b.people[0]!.id }),
+      () => a.t.addIssue({ title: "x" }, { linkTo: issueB.id }),
+      () => a.t.setPriorities(session.id, [issueB.id, null, null]),
+      () => a.t.focusIssue(session.id, issueS.id),
+      () => a.t.reorderIssues([issueA.id, issueB.id]),
+      () => b.t.pauseSession(session.id),
+      () => b.t.advisorNotes(session.id),
+      () => b.t.finalize(session.id),
+      () => a.t.updateSession(session.id, { attendeeIds: [b.people[0]!.id] }),
+      () => repo.team(b.client.id, a.team.id).load(),
+      () => repo.team(a.client.id, b.team.id).load(),
+    ];
+    for (const attempt of denied) await expect(attempt()).rejects.toThrow(/not available in this workspace/);
+    // The failed add rolled back completely.
+    expect((await a.t.load()).issues.map((i) => i.title)).toEqual(["A issue"]);
+  });
+
+  it("does not accept an action owner from another team", async () => {
+    const a = await newTeam("A");
+    const b = await newTeam("B");
+    const issue = await a.t.addIssue({ title: "I" });
+    const s = await start(a.t);
+    await a.t.focusIssue(s.id, issue.id);
+    const draft = await draftFor(a.t, s.id, issue.id, "solved_actions", { decision: "D", actions: [act("a", b.people[0]!.id)] });
+    await expect(a.t.confirmOutcome(s.id, issue.id, draft)).rejects.toThrow(/details are missing/);
+    const w = await a.t.load();
+    expect([w.decisions.length, w.actions.length]).toEqual([0, 0]);
+  });
+
+  it("resets seeded teams and nothing an advisor made", async () => {
+    await repo.resetDemo();
+    const own = await newTeam("Mine");
+    await own.t.addIssue({ title: "Keep me" });
+    const added = await repo.addTeam("demo-harbor", "Advisor made", "pb-weekly-55", "UTC");
+    await repo.team("demo-harbor", added.id).addIssue({ title: "Keep me too" });
+    const demo = repo.team("demo-harbor", "demo-harbor-leadership");
+    await demo.addIssue({ title: "Drop me" });
+    await repo.resetDemo();
+    expect((await own.t.load()).issues[0]!.title).toBe("Keep me");
+    expect((await repo.team("demo-harbor", added.id).load()).issues[0]!.title).toBe("Keep me too");
+    const w = await demo.load();
+    expect(w.issues.some((i) => i.title === "Drop me")).toBe(false);
+    expect(w.issues.filter((i) => i.status === "open")).toHaveLength(12);
+  });
+});
+
+describe("session", () => {
+  it("resolves with two actions once, however often it is confirmed", async () => {
+    const { t, people } = await newTeam("A");
+    const issue = await t.addIssue({ title: "Original words", submitterId: people[0]!.id });
+    const s = await start(t);
+    await t.focusIssue(s.id, issue.id);
+    await t.saveWork(s.id, issue.id, { realIssue: "Nobody owns it" });
+    const draft = await draftFor(t, s.id, issue.id, "solved_actions", {
+      decision: "Ana owns it",
+      actions: [act("one", people[0]!.id), act("two", people[1]!.id)],
+    });
+    const results = await Promise.all([1, 2, 3].map(() => t.confirmOutcome(s.id, issue.id, draft)));
+    expect(new Set(results.map((r) => r.id)).size).toBe(1);
+    const w = await t.load();
+    expect(w.actions).toHaveLength(2);
+    expect(w.issues[0]).toMatchObject({ status: "solved", originalTitle: "Original words", realIssue: "Nobody owns it" });
+  });
+
+  it("keeps researched and deferred issues open, and drops irrelevant ones apart from solutions", async () => {
+    const { t, people } = await newTeam("A");
+    const [a, b, c] = [await t.addIssue({ title: "a" }), await t.addIssue({ title: "b" }), await t.addIssue({ title: "c" })];
+    const s = await start(t);
+    await t.focusIssue(s.id, a.id);
+    await t.confirmOutcome(s.id, a.id, await draftFor(t, s.id, a.id, "more_info", { detail: "What does it cost?", actions: [act("ask", people[0]!.id)] }));
+    await t.focusIssue(s.id, b.id);
+    await t.confirmOutcome(s.id, b.id, await draftFor(t, s.id, b.id, "follow_up", { followUpKind: "rock", detail: "Q2", nextStep: "Propose", bringBackById: people[1]!.id }));
+    await t.focusIssue(s.id, c.id);
+    await t.confirmOutcome(s.id, c.id, await draftFor(t, s.id, c.id, "not_relevant", { detail: "Fixed itself" }));
+    const by = Object.fromEntries((await t.load()).issues.map((i) => [i.title, i]));
+    expect(by.a).toMatchObject({ status: "open", followUp: { kind: "research", reviewDate: "2026-02-04" } });
+    expect(by.b).toMatchObject({ status: "open", followUp: { kind: "rock" } });
+    expect(by.c).toMatchObject({ status: "dropped", closedReason: "Fixed itself" });
+  });
+
+  it("closes a related issue only when it is confirmed, and undoes both together", async () => {
+    const { t } = await newTeam("A");
+    const [a, b, c] = [await t.addIssue({ title: "a" }), await t.addIssue({ title: "b" }), await t.addIssue({ title: "c" })];
+    const s = await start(t);
+    await t.focusIssue(s.id, a.id);
+    const d = await t.confirmOutcome(s.id, a.id, await draftFor(t, s.id, a.id, "solved_decision", { decision: "Do it" }));
+    await t.confirmAlsoResolved(s.id, d.id, b.id);
+    await t.confirmAlsoResolved(s.id, d.id, b.id);
+    let w = await t.load();
+    const status = () => Object.fromEntries(w.issues.map((i) => [i.title, i.status]));
+    expect(status()).toEqual({ a: "solved", b: "solved", c: "open" });
+    expect(w.issues.find((i) => i.id === b.id)!.resolvedByDecisionId).toBe(d.id);
+    expect(w.decisions).toHaveLength(2);
+    await t.reopenInSession(s.id, a.id);
+    w = await t.load();
+    expect(status()).toEqual({ a: "open", b: "open", c: "open" });
+    await t.confirmOutcome(s.id, a.id, await draftFor(t, s.id, a.id, "solved_decision", { decision: "Better" }));
+    expect((await t.finalize(s.id)).recap.issues.find((i) => i.id === a.id)!.decision).toBe("Better");
+    expect(c.id).toBeTruthy();
+  });
+
+  it("captures a tangent without moving the discussion or its clock", async () => {
+    const { t } = await newTeam("A");
+    const a = await t.addIssue({ title: "a" });
+    const s = await start(t);
+    await t.focusIssue(s.id, a.id);
+    await t.setStage(s.id, a.id, "discuss");
+    const before = (await t.load()).sessions[0]!;
+    clock += 3 * MIN;
+    const side = await t.addIssue({ title: "side" }, { sessionId: s.id, linkTo: a.id, kind: "tangent" });
+    const w = await t.load();
+    expect(w.sessions[0]).toEqual(before);
+    expect(elapsed(w.sessions[0]!.clock, clock)).toBe(3 * MIN);
+    expect(w.relationships).toMatchObject([{ kind: "tangent", fromId: a.id, toId: side.id }]);
+  });
+
+  it("allows one unfinished session per team and pauses the others on a switch", async () => {
+    const a = await newTeam("A");
+    const b = await newTeam("B");
+    const s = await start(a.t);
+    await expect(start(a.t)).rejects.toThrow(/unfinished/);
+    clock += 10 * MIN;
+    await repo.pauseOthers(b.team.id);
+    clock += 24 * 60 * MIN;
+    expect(elapsed((await a.t.load()).sessions[0]!.clock, clock)).toBe(10 * MIN);
+    await a.t.resumeSession(s.id);
+    clock += MIN;
+    expect(elapsed((await a.t.load()).sessions[0]!.clock, clock)).toBe(11 * MIN);
+  });
+
+  it("survives closing and reopening the database", async () => {
+    const { t, client, team } = await newTeam("A");
+    await t.addIssue({ title: "Still here" });
+    await adapter.close();
+    expect((await repo.team(client.id, team.id).load()).issues[0]!.title).toBe("Still here");
+  });
+});
+
+describe("closing a session", () => {
+  it("finalizes once and is untouched by later edits", async () => {
+    const { t, people } = await newTeam("A");
+    const a = await t.addIssue({ title: "First words" });
+    await t.addIssue({ title: "Waiting" });
+    const s = await start(t);
+    await t.focusIssue(s.id, a.id);
+    await t.confirmOutcome(s.id, a.id, await draftFor(t, s.id, a.id, "solved_actions", { decision: "Agreed", actions: [act("x", people[0]!.id)] }));
+    clock += 20 * MIN;
+    const [first, second] = await Promise.all([t.finalize(s.id), t.finalize(s.id)]);
+    expect(second).toEqual(first);
+    expect(first.recap.elapsedMs).toBe(20 * MIN);
+    expect(first.recap.backlog.map((b) => b.title)).toEqual(["Waiting"]);
+
+    const action = (await t.load()).actions[0]!;
+    await t.updateAction(action.id, { description: "Changed", ownerId: people[1]!.id, dueDate: "2026-03-01" });
+    await t.setActionStatus(action.id, "done");
+    await t.updatePerson(people[0]!.id, { name: "Renamed" });
+    await t.updateIssue(a.id, { title: "New words" });
+    await t.addRecapRevision(s.id, { [`issue.${a.id}.decision`]: "Polished" });
+    const w = await t.load();
+    expect(w.snapshots[0]).toEqual(first);
+    expect(w.snapshots[0]!.recap.actionsByOwner[0]).toMatchObject({ owner: "Ana", actions: [{ description: "Do x", dueDate: "2026-02-04" }] });
+    expect((await t.sharedRecap(s.id)).issues[0]!.decision).toBe("Polished");
+    await expect(t.saveWork(s.id, a.id, { realIssue: "late" })).rejects.toThrow(/finished/);
+  });
+
+  it("raises an unfinished action once", async () => {
+    const { t, people } = await newTeam("A");
+    const a = await t.addIssue({ title: "a" });
+    const s = await start(t);
+    await t.focusIssue(s.id, a.id);
+    await t.confirmOutcome(s.id, a.id, await draftFor(t, s.id, a.id, "solved_actions", { decision: "D", actions: [act("x", people[0]!.id)] }));
+    const id = (await t.load()).actions[0]!.id;
+    expect((await t.raiseAction(id)).created).toBe(true);
+    expect((await t.raiseAction(id)).created).toBe(false);
+    expect((await t.load()).issues).toHaveLength(2);
+  });
+
+  it("keeps advisor-only text out of every shared projection", async () => {
+    const { t, client, team } = await newTeam("A");
+    const a = await t.addIssue({ title: "a", context: "PRIVATE-CONTEXT" });
+    const s = await start(t);
+    await t.focusIssue(s.id, a.id);
+    await t.saveAdvisorNote(s.id, a.id, "PRIVATE-NOTE");
+    await t.saveAdvisorNote(s.id, null, "PRIVATE-NOTE");
+    const w = await t.load();
+    expect(JSON.stringify(w)).not.toContain("PRIVATE-NOTE");
+    const source = { firmName: "F", client, team, session: w.sessions[0]!, sessionIssues: w.sessionIssues, issues: w.issues, people: w.people, decisions: w.decisions, actions: w.actions };
+    const recap = buildSharedRecap(source, clock);
+    for (const out of [JSON.stringify(recap), recapToText(recap), JSON.stringify(buildAudienceView(source)), JSON.stringify(await t.finalize(s.id))])
+      expect(out).not.toContain("PRIVATE");
+    expect(await t.advisorNotes(s.id)).toHaveLength(2);
+  });
+});

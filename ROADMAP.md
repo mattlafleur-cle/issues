@@ -1,0 +1,46 @@
+# Roadmap
+
+## Milestone 1: local IDS prototype (built)
+
+One advisor, one browser, fictional information. Reusable playbooks, separate client and team workspaces, a persistent Issues List, the live IDS workspace, presentation mode, recap, history and a simple action list.
+
+**Suggested next step before Milestone 2:** export and restore a single team's workspace as a file. Browser storage is currently the only copy.
+
+Everything below is planning only. None of it is built, and the app has no placeholder screens for it.
+
+## Milestone 2: hosted client access
+
+- Consider Supabase, with authentication, organization and team permissions enforced on the server, row-level security, tested tenant isolation, backups and practiced recovery.
+- Advisors assigned to specific clients. Designated client administrators, facilitators, scribes, participants and observers.
+- Client-led meetings, advisor handoff, access revocation, export, retention and offboarding.
+- Verify security and privacy before any live client use. Make no compliance claims.
+
+## Milestone 3: collaboration
+
+- Issues submitted before the meeting.
+- Synchronized participant and audience views, live scribing and conflict handling.
+- Optional independent top-three voting. Votes inform the facilitator's final ranking and do not replace it.
+
+## Milestone 4: advisory tools
+
+- Recurring issue analysis within one client, duplicate merging that keeps history, decision follow-through and quarterly preparation.
+- Optional AI assistance with human review and explicit data controls.
+- Never pool meeting content across client organizations by default.
+
+## Milestone 5: complete meeting agenda
+
+Build around the existing IDS module.
+
+| Segment | Minutes |
+| --- | --- |
+| Launch | 5 |
+| Scorecard | 5 |
+| Rock Review | 5 |
+| Headlines | 5 |
+| To-Do Review | 5 |
+| IDS | 55 |
+| Core Value Call-Outs | 5 |
+| Conclude | 5 |
+| **Total** | **90** |
+
+The 55-minute block leaves room for recognition. The 60-minute block stays supported. Custom templates and client branding may follow. Billing, subscriptions and white labeling wait for an established business need.

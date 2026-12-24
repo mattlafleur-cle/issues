@@ -2,6 +2,10 @@
 
 Read [PRODUCT_VISION.md](PRODUCT_VISION.md) for intent and [ARCHITECTURE.md](ARCHITECTURE.md) for structure.
 
+## Communication
+
+1. Always and only ever communicate to the owner in as succinct terms as possible.
+
 ## Commands
 
 - `npm run dev` starts the app

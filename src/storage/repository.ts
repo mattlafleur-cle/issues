@@ -1,6 +1,7 @@
 import { addTime, focusClock, newClock, pauseClock, resumeClock, setRemaining } from "@/domain/clock";
 import { isIsoDate, isTimeZone } from "@/domain/dates";
 import { RuleError, ScopeError } from "@/domain/errors";
+import { isPending, matchPerson } from "@/domain/inbox";
 import { applyRecapEdits, buildSharedRecap, type SharedSource } from "@/domain/projection";
 import { closesIssue, newDraft, prioritiesProblem, usesActions, validateDraft } from "@/domain/rules";
 import type {
@@ -9,7 +10,9 @@ import type {
   Decision,
   Firm,
   FollowUp,
+  Horizon,
   Id,
+  InboxItem,
   Issue,
   IsoDate,
   Person,
@@ -78,6 +81,21 @@ const ISSUE_FIELDS = [
   "ownerId",
   "date",
 ] as const;
+
+/** One submission as it arrives. Every future way in should end here. */
+export interface InboxInput {
+  text: string;
+  senderName?: string;
+  source?: string;
+  horizon?: Horizon;
+}
+
+/** Loaded apart from Workspace so raw submissions cannot reach a shared view. */
+export interface Inbox {
+  items: InboxItem[];
+  /** Other teams at the same client that an item can be sent to. */
+  otherTeams: Pick<Team, "id" | "name">[];
+}
 
 export interface StartInput {
   meetingName: string;
@@ -381,6 +399,41 @@ function createTeamRepository(ctx: TeamContext) {
     if (!same) await tx.add("relationships", { ...scope, id: newId(), kind, fromId, toId, createdAt: now() });
   }
 
+  async function insertInbox(tx: Tx, team: Pick<Team, "id" | "clientId">, inputs: (InboxInput & { receivedAt?: number; title?: string })[]) {
+    const target = { clientId: team.clientId, teamId: team.id };
+    const inTarget = (r: { clientId: Id }) => r.clientId === target.clientId;
+    const people = (await tx.byTeam("people", team.id)).filter(inTarget);
+    let order = Math.max(0, ...(await tx.byTeam("inbox", team.id)).filter(inTarget).map((i) => i.order));
+    for (const input of inputs) {
+      const words = text(input.text, "Text");
+      const senderName = input.senderName?.trim() ?? "";
+      await tx.add("inbox", {
+        ...target,
+        id: newId(),
+        text: words,
+        title: input.title ?? words,
+        senderName,
+        submitterId: matchPerson(senderName, people),
+        source: input.source ?? "",
+        horizon: input.horizon ?? "near",
+        status: "waiting",
+        order: ++order,
+        receivedAt: input.receivedAt ?? now(),
+        handledAt: null,
+        handledNote: "",
+        intoItemId: null,
+        issueId: null,
+      });
+    }
+  }
+
+  /** The items among ids that still need a choice. Repeats and stale tabs find none. */
+  async function pending(tx: Tx, ids: Id[]): Promise<InboxItem[]> {
+    const items: InboxItem[] = [];
+    for (const id of new Set(ids)) items.push(await own(tx, "inbox", id));
+    return items.filter(isPending);
+  }
+
   async function open(tx: Tx, session: Session, issueId: Id): Promise<SessionIssue> {
     const issue = await own(tx, "issues", issueId);
     const id = `${session.id}:${issueId}`;
@@ -530,6 +583,125 @@ function createTeamRepository(ctx: TeamContext) {
       }),
 
     linkIssues: (fromId: Id, toId: Id) => write((tx) => link(tx, "related", fromId, toId)),
+
+    // Inbox: submissions wait here until the facilitator puts them on the Issues List.
+
+    inbox: (): Promise<Inbox> =>
+      read(async (tx) => ({
+        items: await mine(tx, "inbox"),
+        otherTeams: (await tx.all("teams"))
+          .filter((t) => t.clientId === clientId && t.id !== teamId && !t.archivedAt)
+          .map(({ id, name }) => ({ id, name })),
+      })),
+
+    receiveInbox: (inputs: InboxInput[]) => write((tx, { team }) => insertInbox(tx, team, inputs)),
+
+    updateInbox: (id: Id, patch: Partial<Pick<InboxItem, "title" | "submitterId" | "source" | "horizon">>) =>
+      write(async (tx) => {
+        const item = await own(tx, "inbox", id);
+        if (!isPending(item)) throw new RuleError("This item has already been handled.");
+        if (patch.submitterId) await own(tx, "people", patch.submitterId);
+        await tx.put("inbox", {
+          ...item,
+          title: patch.title === undefined ? item.title : text(patch.title, "Wording"),
+          submitterId: patch.submitterId === undefined ? item.submitterId : patch.submitterId,
+          source: patch.source ?? item.source,
+          horizon: patch.horizon ?? item.horizon,
+        });
+      }),
+
+    /** Rewrites the order of the ids given and leaves every other item where it is. */
+    reorderInbox: (ids: Id[]) =>
+      write(async (tx) => {
+        const records: InboxItem[] = [];
+        for (const id of new Set(ids)) records.push(await own(tx, "inbox", id));
+        const slots = records.map((i) => i.order).sort((a, b) => a - b);
+        for (const [n, item] of records.entries()) await tx.put("inbox", { ...item, order: slots[n]! });
+      }),
+
+    /** Puts items on the Issues List, in the order given. Returns how many were added. */
+    acceptInbox: (ids: Id[]) =>
+      write(async (tx) => {
+        const items = await pending(tx, ids);
+        for (const item of items) {
+          const { title, submitterId, source, horizon } = item;
+          const issue = await insertIssue(tx, { title, submitterId, source, horizon }, null);
+          await tx.put("inbox", { ...item, status: "added", issueId: issue.id, handledAt: now() });
+          for (const part of await mine(tx, "inbox"))
+            if (part.intoItemId === item.id) await tx.put("inbox", { ...part, issueId: issue.id });
+        }
+        return items.length;
+      }),
+
+    /** Folds items into another inbox item or an open issue. Every original stays readable. */
+    combineInbox: (ids: Id[], into: { itemId: Id } | { issueId: Id }) =>
+      write(async (tx) => {
+        const items = await pending(tx, ids);
+        let link: Pick<InboxItem, "intoItemId" | "issueId">;
+        if ("itemId" in into) {
+          if (!isPending(await own(tx, "inbox", into.itemId))) throw new RuleError("That item has already been handled.");
+          link = { intoItemId: into.itemId, issueId: null };
+        } else {
+          if ((await own(tx, "issues", into.issueId)).status !== "open") throw new RuleError("That issue is already closed.");
+          link = { intoItemId: null, issueId: into.issueId };
+        }
+        const moving = items.filter((i) => i.id !== link.intoItemId);
+        for (const item of moving) {
+          await tx.put("inbox", { ...item, ...link, status: "combined", handledAt: now() });
+          for (const part of await mine(tx, "inbox")) if (part.intoItemId === item.id) await tx.put("inbox", { ...part, ...link });
+        }
+        return moving.length;
+      }),
+
+    setInboxAside: (ids: Id[], aside: boolean) =>
+      write(async (tx) => {
+        for (const item of await pending(tx, ids)) await tx.put("inbox", { ...item, status: aside ? "later" : "waiting" });
+      }),
+
+    dismissInbox: (ids: Id[], reason = "") =>
+      write(async (tx) => {
+        for (const item of await pending(tx, ids))
+          await tx.put("inbox", { ...item, status: "dismissed", handledNote: reason.trim(), handledAt: now() });
+      }),
+
+    /** Hands items to another team at the same client. That team gets its own copy and no ids from here. */
+    sendInbox: (ids: Id[], toTeamId: Id) =>
+      write(async (tx) => {
+        const to = await tx.get("teams", toTeamId);
+        if (!to || to.clientId !== clientId || to.id === teamId) throw new ScopeError("Team");
+        if (to.archivedAt) throw new RuleError("That team is archived.");
+        const items = await pending(tx, ids);
+        const all = await mine(tx, "inbox");
+        // Anything combined into a sent item goes with it, as its own item, so no words are lost.
+        const sending = items.flatMap((i) => [i, ...all.filter((p) => p.intoItemId === i.id)]);
+        await insertInbox(
+          tx,
+          to,
+          sending.map((i) => ({ text: i.text, title: i.title, senderName: i.senderName, source: i.source, horizon: i.horizon, receivedAt: i.receivedAt })),
+        );
+        for (const item of sending)
+          await tx.put("inbox", { ...item, status: "sent", intoItemId: null, handledNote: `Sent to ${to.name}`, handledAt: now() });
+        return sending.length;
+      }),
+
+    /** Undoes a choice. An issue made from the item is archived, unless a meeting has already used it. */
+    returnToInbox: (id: Id) =>
+      write(async (tx) => {
+        const item = await own(tx, "inbox", id);
+        if (isPending(item)) return;
+        if (item.status === "sent") throw new RuleError("The other team has this now. Send it back from their inbox.");
+        if (item.status === "added") {
+          const issue = await own(tx, "issues", item.issueId!);
+          const used = (await mine(tx, "sessionIssues")).some((s) => s.issueId === issue.id);
+          const ranked = (await mine(tx, "sessions")).some((s) => s.status === "active" && s.priorities.includes(issue.id));
+          if (used || ranked) throw new RuleError("A meeting has already used this issue. Manage it from the Issues List.");
+          if (issue.status === "open")
+            await tx.put("issues", { ...issue, status: "archived", closedReason: "Returned to the inbox", closedAt: now() });
+          for (const part of await mine(tx, "inbox"))
+            if (part.issueId === issue.id && part.id !== id) await tx.put("inbox", { ...part, issueId: null, intoItemId: id });
+        }
+        await tx.put("inbox", { ...item, status: "waiting", intoItemId: null, issueId: null, handledAt: null, handledNote: "" });
+      }),
 
     // Actions
 

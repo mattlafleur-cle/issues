@@ -2,7 +2,7 @@ import { openDB, type IDBPDatabase, type IDBPTransaction } from "idb";
 import { ALL_TABLES, SCOPED_TABLES, type StorageAdapter, type TableName, type Tx } from "./adapter";
 
 export const DB_NAME = "maple-creek-ids";
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 /** Add one numbered step per release. Never edit a step that has shipped. */
 async function migrate(db: IDBPDatabase, from: number, tx: IDBPTransaction<unknown, string[], "versionchange">) {
@@ -19,6 +19,8 @@ async function migrate(db: IDBPDatabase, from: number, tx: IDBPTransaction<unkno
     for (const s of await tx.objectStore("snapshots").getAll())
       await tx.objectStore("snapshots").put({ ...s, recap: { ...s.recap, rating: null, messages: "" } });
   }
+  // The issue inbox. A new database already has it from the first step.
+  if (from < 3 && !db.objectStoreNames.contains("inbox")) db.createObjectStore("inbox", { keyPath: "id" }).createIndex("byTeam", "teamId");
 }
 
 export function createIdbAdapter(name = DB_NAME): StorageAdapter {

@@ -34,6 +34,7 @@ Monday: facilitate one client. Tuesday: start a different client with the same p
 
 - **Launch** is the only name for the opening segment of the full agenda. Never use "Segue".
 - **IDS** is Identify, Discuss, Solve.
+- **Inbox** is where raw submissions wait for the facilitator before they reach the Issues List.
 - **Issues List** is one persistent list per team, near-term and long-term.
 - **The real issue** is the one-sentence refined statement.
 - **Tangent** is a side topic captured as a linked issue.

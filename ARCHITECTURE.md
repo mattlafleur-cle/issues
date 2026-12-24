@@ -20,6 +20,7 @@ Next.js App Router, strict TypeScript, React, Tailwind CSS and IndexedDB. Compon
 Firm ── Playbook
   └── Client ── Team (own copy of playbook settings)
                  ├── Person            a name, not a login
+                 ├── InboxItem         raw submission, separate store
                  ├── Issue             persistent, original wording kept
                  ├── Relationship      related, tangent, split, resolved_by, from_action
                  ├── Session           settings snapshot and clock
@@ -38,6 +39,12 @@ Every record under Team stores both `clientId` and `teamId`.
 `repository.team(clientId, teamId)` returns methods bound to one team. Each call checks that the team belongs to the client. Each record loaded by id must match both ids, and so must every person, issue, action or decision it refers to. A foreign id gives the same `ScopeError` as a missing one. A failed check rolls the whole transaction back.
 
 This protects against mistakes in the app. It is not security: anyone with access to the browser can read its storage.
+
+One operation crosses teams: `sendInbox` hands a submission to another team at the same client, after checking that the team belongs to it. The other team gets a new item with the name as text. No person, issue or other id crosses over.
+
+## Inbox
+
+`receiveInbox` is the single way in. Any later intake should call it. `text` is the submission as received and never changes. `title` is the facilitator's wording and is what becomes the issue, because an issue's first wording appears in recaps. Combined items point to the item or issue that absorbed them, so nothing is lost and each choice can be undone. Choices skip items already handled, so repeats do nothing.
 
 ## Settings
 
@@ -66,7 +73,7 @@ If the browser closes while a clock is running, it keeps counting. Pausing exclu
 
 ## Shared output
 
-`src/domain/projection.ts` is the only route to presentation, recap, clipboard, print and history search. It copies named fields. Its input type has no advisor notes, so they cannot be passed in. The main column of the live screen uses the same audience view in normal and presentation modes.
+`src/domain/projection.ts` is the only route to presentation, recap, clipboard, print and history search. It copies named fields. Its input type has no advisor notes, so they cannot be passed in. Inbox items load through `inbox()` instead of `load()` for the same reason. The main column of the live screen uses the same audience view in normal and presentation modes.
 
 Individual meeting scores and reasons live on the session. The projection passes on the average and head count only.
 
@@ -74,4 +81,4 @@ Recap edits are stored as differences on top of the recorded recap. The record i
 
 ## Storage versions
 
-`src/storage/idb.ts` sets `DB_VERSION` and runs numbered migration steps. Add a step for each change and never edit one that has shipped. Version 2 added meeting ratings and messages to share. Older sessions and recaps get empty values and are otherwise unchanged.
+`src/storage/idb.ts` sets `DB_VERSION` and runs numbered migration steps. Add a step for each change and never edit one that has shipped. Version 2 added meeting ratings and messages to share. Older sessions and recaps get empty values and are otherwise unchanged. Version 3 added the inbox.

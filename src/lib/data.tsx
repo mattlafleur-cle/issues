@@ -77,6 +77,13 @@ export function useAdvisorNotes(sessionId: Id | undefined): AdvisorNote[] | null
   return useLive(`notes/${sessionId}`, load).data;
 }
 
+/** Raw submissions, loaded on their own for the same reason. Null while loading. */
+export function useInbox() {
+  const { repo } = useWorkspace();
+  const load = useCallback(() => repo.inbox(), [repo]);
+  return useLive(`inbox/${repo.clientId}/${repo.teamId}`, load).data;
+}
+
 interface WorkspaceContextValue {
   w: Workspace;
   repo: TeamRepository;

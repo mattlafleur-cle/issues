@@ -10,12 +10,12 @@ Read [PRODUCT_VISION.md](PRODUCT_VISION.md) for intent and [ARCHITECTURE.md](ARC
 
 ## Scope
 
-Milestone 1 only: the IDS block, local, one operator. The owner also asked for the completion rate, issue sources, meeting rating and messages to share. Do not add other agenda segments, disabled tabs or placeholders. [ROADMAP.md](ROADMAP.md) items are documentation until the owner asks for them.
+Milestone 1 only: the IDS block, local, one operator. The owner also asked for the completion rate, issue sources, meeting rating, messages to share and the inbox. Intake into the inbox is undecided, so do not build a channel for it. Do not add other agenda segments, disabled tabs or placeholders. [ROADMAP.md](ROADMAP.md) items are documentation until the owner asks for them.
 
 ## Rules to keep
 
 1. **Isolation.** Reach team data only through `repository.team(clientId, teamId)`. Load any record by id with `own()`. New team tables go in `SCOPED_TABLES` and need a cross-client rejection test.
-2. **Privacy.** Anything a client can see comes from `src/domain/projection.ts`, field by field. Never spread a stored record into it. Never add advisor notes to `SharedSource` or `Workspace`. Never project individual meeting scores or reasons.
+2. **Privacy.** Anything a client can see comes from `src/domain/projection.ts`, field by field. Never spread a stored record into it. Never add advisor notes to `SharedSource` or `Workspace`. Never add inbox items to either, or copy an item's `text` or `senderName` onto an issue. Never project individual meeting scores or reasons.
 3. **Playbooks hold structure only.** Never copy people, issues, notes, decisions or actions into one, and never write team edits back to the library.
 4. **History is frozen.** Write snapshots with `add`. Later wording is a revision. Show current action status separately.
 5. **The app never concludes for the room.** No preselected outcome, no automatic closing of related issues, no forced ending at zero.

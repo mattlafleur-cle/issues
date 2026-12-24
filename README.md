@@ -42,6 +42,8 @@ No cloud account, key or paid service is needed. The app makes no outside reques
 - Opening another client's team pauses any session still running elsewhere, including in another tab.
 - Advisor-only notes are hidden in presentation, recaps, copies and print. They are visible on the normal screen, so choose **Present** before sharing it.
 - **Actions done** counts actions due in the seven days ending today, against a goal of 90 percent. Late finishes count as done.
+- The **Inbox** holds submissions until you sort them. Reword, arrange, combine, set aside, dismiss, send to another team at the same client, or add to the Issues List. **Handled** shows every past choice and can return most items. For now you type or paste submissions yourself, one per line.
+- The original words of a submission stay with you. The room and the recap only see the wording you put on the Issues List.
 - When adding an issue, **Came from** records whether it started with the Scorecard, a Rock, a headline or something else. The Issues List can be filtered by it.
 - The recap shows the average meeting rating. Individual scores and reasons never appear in it. Reasons for scores below 8 return, without names, when you prepare the next session.
 - Shared notes are shown to the room but are left out of the recap.

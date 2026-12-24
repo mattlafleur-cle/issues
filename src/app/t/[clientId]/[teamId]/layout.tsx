@@ -8,7 +8,7 @@ import { DemoChip } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { formatRemaining, isRunning, remaining } from "@/domain/clock";
 import { cn } from "@/lib/cn";
-import { repository, useNow, useWorkspace, WorkspaceProvider } from "@/lib/data";
+import { repository, useInbox, useNow, useWorkspace, WorkspaceProvider } from "@/lib/data";
 
 export default function TeamLayout({ children }: { children: ReactNode }) {
   const { clientId, teamId } = useParams<{ clientId: string; teamId: string }>();
@@ -38,6 +38,7 @@ export default function TeamLayout({ children }: { children: ReactNode }) {
 }
 
 const TABS = [
+  ["inbox", "Inbox"],
   ["issues", "Issues"],
   ["session", "Session"],
   ["actions", "Actions"],
@@ -50,6 +51,7 @@ function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const presenting = useSearchParams().get("present") === "1" && path === `${base}/session`;
   const go = useGo();
+  const waiting = useInbox()?.items.filter((i) => i.status === "waiting").length ?? 0;
   const now = useNow();
   const active = w.sessions.find((s) => s.status === "active");
   const block = w.team.settings.content.terms.block;
@@ -87,9 +89,17 @@ function Shell({ children }: { children: ReactNode }) {
                     key={slug}
                     href={`${base}/${slug}`}
                     aria-current={here ? "page" : undefined}
-                    className={cn("border-b-3 border-transparent px-3 py-2 font-medium text-muted hover:text-ink", here && "border-brand text-ink")}
+                    className={cn("border-b-3 border-transparent px-3 py-2 font-medium whitespace-nowrap text-muted hover:text-ink", here && "border-brand text-ink")}
                   >
                     {label}
+                    {slug === "inbox" && waiting > 0 && (
+                      <>
+                        {" "}
+                        <span className="rounded-full bg-soft px-1.5 py-0.5 text-xs text-brand-dark tabular-nums">
+                          {waiting}<span className="sr-only"> waiting</span>
+                        </span>
+                      </>
+                    )}
                   </GoLink>
                 );
               })}

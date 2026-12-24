@@ -419,6 +419,13 @@ for (const [name, width, height] of [["laptop", 1366, 768], ["projector", 1920, 
     await page.getByRole("link", { name: "Leadership Team", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Issues", level: 1 })).toBeVisible();
     await check("issues");
+    await page.getByRole("navigation", { name: "Team" }).getByRole("link", { name: "Inbox" }).click();
+    await page.getByRole("checkbox", { name: "Select: Tablets keep dying" }).check();
+    await check("inbox");
+    await page.getByRole("button", { name: /^Tablets keep dying/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await check("inbox-item");
+    await page.keyboard.press("Escape");
     await page.getByRole("navigation", { name: "Team" }).getByRole("link", { name: "Actions" }).click();
     await expect(page.getByRole("region", { name: "Actions done" })).toContainText("1 of 2 actions");
     await check("actions");
@@ -531,4 +538,93 @@ test("9. completion rate, issue sources, ratings and messages", async ({ page })
   await page.getByRole("button", { name: "Save revision" }).click();
   await expect(page.getByRole("button", { name: "Edit wording" })).toBeVisible();
   await expect(recap).not.toContainText("Call dispatch when late");
+});
+
+test("10. the inbox is sorted before anything reaches the list", async ({ page }) => {
+  await h.loadDemos(page);
+  await page.getByRole("link", { name: "Leadership Team", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Team" });
+  await nav.getByRole("link", { name: "Inbox 5 waiting" }).click();
+  const rows = page.getByRole("list", { name: "Inbox items" }).getByRole("listitem");
+  const row = (text: string) => rows.filter({ hasText: text });
+  await expect(rows).toHaveCount(5);
+  await expect(row("dead tablets")).toContainText("Not on the roster");
+
+  // Sort, search and arrange. The arrangement survives a reload.
+  await page.getByLabel("Sort by").selectOption("newest");
+  await expect(rows.first()).toContainText("mileage form");
+  await page.getByLabel("Sort by").selectOption("manual");
+  await row("mileage form").dragTo(rows.first());
+  await expect(rows.first()).toContainText("mileage form");
+  await page.getByRole("button", { name: "Move down: The field team" }).click();
+  await expect(rows.nth(1)).toContainText("mileage form");
+  await h.saved(page);
+  await page.reload();
+  await expect(rows.nth(1)).toContainText("mileage form");
+  await page.getByLabel("Search the inbox").fill("tablets");
+  await expect(rows).toHaveCount(2);
+
+  // Two messages about one problem become one item. Both stay readable.
+  await page.getByRole("checkbox", { name: "Select all" }).check();
+  await page.getByRole("button", { name: "Combine" }).click();
+  await page.getByLabel("Combine into").selectOption({ label: "Tablets keep dying in the middle of a visit" });
+  await page.getByRole("dialog").getByRole("button", { name: "Combine" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Includes 1 more");
+  await page.getByRole("button", { name: "Tablets keep dying in the middle of a visit", exact: true }).click();
+  await expect(page.getByRole("region", { name: "As received" })).toContainText("Second time this week");
+  await page.getByLabel("Wording for the Issues List").fill("Tablets do not last a full shift");
+  await page.getByRole("button", { name: "Save and add to list" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByLabel("Search the inbox").fill("");
+  await expect(rows).toHaveCount(3);
+
+  // Set aside, dismiss, send, and take one back.
+  await page.getByRole("button", { name: "Set aside: Can we talk" }).click();
+  await expect(rows).toHaveCount(2);
+  await page.getByRole("button", { name: "Dismiss: Three visits" }).click();
+  await page.getByLabel("Reason (optional)").fill("Already on the Scorecard");
+  await page.getByRole("dialog").getByRole("button", { name: "Dismiss" }).click();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Select: The field team" }).check();
+  await page.getByRole("button", { name: "Send to team" }).click();
+  await page.getByLabel("Team at Harbor Concierge Care").selectOption({ label: "Field Operations Team" });
+  await page.getByRole("dialog").getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Nothing waiting")).toBeVisible();
+  await page.getByLabel("Show", { exact: true }).selectOption("handled");
+  await expect(row("Three visits")).toContainText("Dismissed: Already on the Scorecard");
+  await expect(row("mileage form")).toContainText("Sent to Field Operations Team");
+  await page.getByRole("button", { name: "Return to inbox: Three visits" }).click();
+  await expect(row("Three visits")).toHaveCount(0);
+
+  // New submissions, one per line.
+  await page.getByLabel("Show", { exact: true }).selectOption("waiting");
+  await page.getByLabel("Add submissions").fill("First new one\n\nSecond new one");
+  await page.getByLabel("Sent by (optional)").fill("priya nair");
+  await page.getByRole("button", { name: "Add to inbox" }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(row("Second new one")).toContainText("Priya Nair");
+
+  // Only the added item is on the list, and only its clean wording is shown to the room.
+  await nav.getByRole("link", { name: "Issues", exact: true }).click();
+  const near = page.getByRole("region", { name: "Near-term issues" });
+  await expect(near).toContainText("Tablets do not last a full shift");
+  await expect(near).not.toContainText("First new one");
+  await near.getByRole("button", { name: "Tablets do not last a full shift", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Second time this week");
+  await page.keyboard.press("Escape");
+  await nav.getByRole("link", { name: "Session" }).click();
+  await expect(page.getByRole("region", { name: "Preparation" })).toContainText("3 submissions are waiting");
+  await page.getByRole("button", { name: "Start IDS", exact: true }).click();
+  await h.rank(page, "Tablets do not last a full shift", 1);
+  await h.work(page, 1);
+  await page.getByRole("button", { name: "Present" }).click();
+  await expect(page.getByRole("button", { name: "Exit presentation" })).toBeVisible();
+  expect(await page.evaluate(() => document.body.innerHTML)).not.toMatch(/Second time this week|Jo Pruitt|First new one/);
+
+  await page.getByRole("button", { name: "Exit presentation" }).click();
+  await h.goHome(page);
+  await page.getByRole("link", { name: "Field Operations Team", exact: true }).click();
+  await nav.getByRole("link", { name: "Inbox 1 waiting" }).click();
+  await expect(rows).toContainText("mileage form");
 });

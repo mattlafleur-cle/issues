@@ -55,6 +55,117 @@ async function draftFor(t: TeamRepository, sessionId: string, issueId: string, o
 
 const act = (key: string, ownerId: string, dueDate = "2026-02-04") => ({ key, description: `Do ${key}`, ownerId, dueDate });
 
+describe("inbox", () => {
+  const items = async (t: TeamRepository) => (await t.inbox()).items.sort((a, b) => a.order - b.order);
+
+  it("holds submissions off the list until they are added, once", async () => {
+    const { t, people } = await newTeam("A");
+    await t.receiveInbox([{ text: "tablets DEAD again", senderName: " ana ", source: "Metric" }, { text: "Other", senderName: "Stranger" }]);
+    const [one, two] = await items(t);
+    expect(one).toMatchObject({ submitterId: people[0]!.id, status: "waiting" });
+    expect(two).toMatchObject({ submitterId: null, senderName: "Stranger" });
+    expect((await t.load()).issues).toEqual([]);
+
+    await t.updateInbox(one!.id, { title: "Tablets lose charge" });
+    expect(await t.acceptInbox([one!.id, one!.id])).toBe(1);
+    expect(await t.acceptInbox([one!.id])).toBe(0);
+    const { issues } = await t.load();
+    expect(issues).toHaveLength(1);
+    // The raw words stay in the inbox. Original issue wording reaches the recap.
+    expect(issues[0]).toMatchObject({ title: "Tablets lose charge", originalTitle: "Tablets lose charge", source: "Metric", submitterId: people[0]!.id });
+    expect((await items(t))[0]!.text).toBe("tablets DEAD again");
+    await expect(t.updateInbox(one!.id, { title: "x" })).rejects.toThrow(/already been handled/);
+  });
+
+  it("combines without losing anyone's words, then undoes it", async () => {
+    const { t } = await newTeam("A");
+    await t.receiveInbox([{ text: "a" }, { text: "b" }, { text: "c" }, { text: "d" }]);
+    const [a, b, c, d] = await items(t);
+    await t.combineInbox([a!.id, b!.id], { itemId: b!.id });
+    await t.combineInbox([b!.id], { itemId: c!.id });
+    expect((await items(t)).map((i) => i.intoItemId)).toEqual([c!.id, c!.id, null, null]);
+    await t.acceptInbox([c!.id]);
+    const issue = (await t.load()).issues[0]!;
+    await t.combineInbox([d!.id], { issueId: issue.id });
+    expect((await items(t)).every((i) => i.issueId === issue.id)).toBe(true);
+    expect((await t.load()).issues).toHaveLength(1);
+
+    await t.returnToInbox(a!.id);
+    await t.returnToInbox(c!.id);
+    expect((await t.load()).issues[0]!.status).toBe("archived");
+    expect((await items(t)).map((i) => [i.status, i.intoItemId, i.issueId])).toEqual([
+      ["waiting", null, null],
+      ["combined", c!.id, null],
+      ["waiting", null, null],
+      ["combined", c!.id, null],
+    ]);
+  });
+
+  it("will not pull back an issue a meeting has used", async () => {
+    const { t } = await newTeam("A");
+    await t.receiveInbox([{ text: "a" }]);
+    const id = (await items(t))[0]!.id;
+    await t.acceptInbox([id]);
+    const s = await start(t);
+    await t.focusIssue(s.id, (await t.load()).issues[0]!.id);
+    await expect(t.returnToInbox(id)).rejects.toThrow(/already used/);
+  });
+
+  it("sends only within the client and refuses every foreign id", async () => {
+    const a = await newTeam("A");
+    const b = await newTeam("B");
+    const sibling = await repo.addTeam(a.client.id, "Second", "pb-weekly-60", "UTC");
+    const s = repo.team(a.client.id, sibling.id);
+    for (const t of [a.t, b.t, s]) await t.receiveInbox([{ text: "x", senderName: "Ana" }, { text: "y" }]);
+    const [mine, part] = await items(a.t);
+    const foreign = [(await items(b.t))[0]!.id, (await items(s))[0]!.id];
+    const issueB = await b.t.addIssue({ title: "B" });
+    const attempts = [
+      ...foreign.flatMap((id) => [
+        () => a.t.updateInbox(id, { title: "x" }),
+        () => a.t.reorderInbox([mine!.id, id]),
+        () => a.t.acceptInbox([mine!.id, id]),
+        () => a.t.combineInbox([mine!.id], { itemId: id }),
+        () => a.t.combineInbox([id], { itemId: mine!.id }),
+        () => a.t.setInboxAside([id], true),
+        () => a.t.dismissInbox([id]),
+        () => a.t.sendInbox([id], sibling.id),
+        () => a.t.returnToInbox(id),
+      ]),
+      () => a.t.combineInbox([mine!.id], { issueId: issueB.id }),
+      () => a.t.updateInbox(mine!.id, { submitterId: b.people[0]!.id }),
+      () => a.t.sendInbox([mine!.id], b.team.id),
+      () => a.t.sendInbox([mine!.id], a.team.id),
+      () => repo.team(b.client.id, a.team.id).inbox(),
+      () => repo.team(b.client.id, a.team.id).receiveInbox([{ text: "x" }]),
+    ];
+    for (const attempt of attempts) await expect(attempt()).rejects.toThrow(/not available in this workspace/);
+    expect((await a.t.load()).issues).toEqual([]);
+    expect((await a.t.inbox()).otherTeams).toEqual([{ id: sibling.id, name: "Second" }]);
+
+    await a.t.combineInbox([part!.id], { itemId: mine!.id });
+    expect(await a.t.sendInbox([mine!.id], sibling.id)).toBe(2);
+    expect(await a.t.sendInbox([mine!.id], sibling.id)).toBe(0);
+    const arrived = (await items(s)).slice(2);
+    expect(arrived.map((i) => i.text)).toEqual(["x", "y"]);
+    // The name travels. The first team's person record does not.
+    expect(arrived[0]).toMatchObject({ senderName: "Ana", submitterId: null, status: "waiting", receivedAt: mine!.receivedAt });
+    await expect(a.t.returnToInbox(mine!.id)).rejects.toThrow(/other team/);
+  });
+
+  it("keeps raw submissions out of the workspace and every shared view", async () => {
+    const { t } = await newTeam("A");
+    await t.receiveInbox([{ text: "PRIVATE-RAW", senderName: "PRIVATE-NAME" }]);
+    const id = (await items(t))[0]!.id;
+    await t.updateInbox(id, { title: "Clean wording" });
+    await t.acceptInbox([id]);
+    const s = await start(t);
+    await t.focusIssue(s.id, (await t.load()).issues[0]!.id);
+    expect(JSON.stringify(await t.load())).not.toContain("PRIVATE");
+    expect(JSON.stringify(await t.finalize(s.id))).not.toContain("PRIVATE");
+  });
+});
+
 describe("reuse and isolation", () => {
   it("starts a client with structure only and keeps its changes to itself", async () => {
     const { client, team } = await repo.createClient({ clientName: "New", teamName: "One", playbookId: "pb-weekly-55", timeZone: "UTC" });
@@ -299,7 +410,7 @@ describe("closing a session", () => {
   it("upgrades workspaces saved by the first version", async () => {
     const old = await openDB("upgrade-test", 1, {
       upgrade(db) {
-        for (const name of ALL_TABLES) {
+        for (const name of ALL_TABLES.filter((n) => n !== "inbox")) {
           const store = db.createObjectStore(name, { keyPath: "id" });
           if ((SCOPED_TABLES as string[]).includes(name)) store.createIndex("byTeam", "teamId");
         }
@@ -312,6 +423,8 @@ describe("closing a session", () => {
     const [session, snapshot] = await db.run("read", async (tx) => [await tx.get("sessions", "s"), await tx.get("snapshots", "s")] as const);
     expect(session).toMatchObject({ meetingName: "Kept", ratings: {}, messages: "" });
     expect(snapshot!.recap).toMatchObject({ meetingName: "Kept", rating: null, messages: "" });
+    await createRepository(db).prepare();
+    expect(await db.run("read", (tx) => tx.byTeam("inbox", "t"))).toEqual([]);
     await db.close();
   });
 

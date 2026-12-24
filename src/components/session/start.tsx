@@ -11,7 +11,7 @@ import { Badge, Card, Field, Input, Select } from "@/components/ui/field";
 import { formatDate } from "@/domain/dates";
 import { averageRating, FOLLOW_UP_LABELS, GOOD_RATING, isOverdue, isReviewDue } from "@/domain/rules";
 import type { PlaybookContent } from "@/domain/types";
-import { useAdvisorNotes, useToday, useWorkspace } from "@/lib/data";
+import { useAdvisorNotes, useInbox, useToday, useWorkspace } from "@/lib/data";
 import { announce, saves } from "@/lib/saves";
 
 export function StartSession() {
@@ -134,9 +134,10 @@ function Preparation() {
   const lastSession = w.sessions.find((s) => s.id === last?.id);
   const rating = lastSession && averageRating(lastSession);
   const fixes = lastSession?.attendeeIds.map((id) => lastSession.ratings[id]).filter((r) => r && r.score < GOOD_RATING && r.reason.trim()) ?? [];
+  const waiting = useInbox()?.items.filter((i) => i.status === "waiting").length ?? 0;
   const heading = "font-semibold";
 
-  if (!last && open.length === 0 && actions.length === 0)
+  if (!last && open.length === 0 && actions.length === 0 && waiting === 0)
     return (
       <section className="space-y-3 p-2">
         <h2 className="text-lg font-semibold">Before the first session</h2>
@@ -151,6 +152,12 @@ function Preparation() {
   return (
     <section className="space-y-6" aria-label="Preparation">
       <h2 className="text-lg font-semibold">Before you start</h2>
+      {waiting > 0 && (
+        <p>
+          {waiting} {waiting === 1 ? "submission is" : "submissions are"} waiting.{" "}
+          <GoLink href={`${base}/inbox`} className="underline underline-offset-4">Sort the inbox first</GoLink>
+        </p>
+      )}
       <CompletionRate />
       {rating && (
         <div className="space-y-2">

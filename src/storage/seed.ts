@@ -31,6 +31,14 @@ interface SeedIssue {
   relatedTo?: number;
 }
 
+interface SeedSubmission {
+  text: string;
+  /** Roster position, or a name that is not on the roster. */
+  from: number | string;
+  hours: number;
+  source?: string;
+}
+
 interface SeedTeam {
   id: string;
   client: string;
@@ -42,6 +50,7 @@ interface SeedTeam {
   tweak?: (p: Playbook["content"]) => void;
   people: [name: string, role: string][];
   issues: SeedIssue[];
+  inbox?: SeedSubmission[];
   /** One earlier meeting, ago days before today. */
   prior: {
     ago: number;
@@ -102,6 +111,13 @@ const TEAMS: SeedTeam[] = [
       { title: "Supply orders arrive without a named approver", by: 1, days: 2, category: "Operations" },
       { title: "Referral growth depends on one relationship", by: 0, days: 30, horizon: "long", source: "Opportunity", category: "Growth" },
       { title: "We have no plan for a second service area", by: 0, days: 28, horizon: "long", source: "Quarterly priority" },
+    ],
+    inbox: [
+      { text: "Tablets keep dying in the middle of a visit", from: 1, hours: 70, source: "Team feedback" },
+      { text: "Three visits started late this week, all on Tuesday", from: 2, hours: 52, source: "Metric" },
+      { text: "dead tablets AGAIN. Second time this week I had to write my notes on paper.", from: "Jo Pruitt", hours: 46 },
+      { text: "Can we talk about who covers the front desk at lunch?", from: 4, hours: 27 },
+      { text: "The field team still uses the old mileage form", from: 3, hours: 6, source: "Missed commitment" },
     ],
     prior: {
       ago: 7,
@@ -192,6 +208,10 @@ const TEAMS: SeedTeam[] = [
       { title: "Quotes go out without a material check", by: 1, days: 8, category: "Estimating" },
       { title: "Second shift starts without a handoff", by: 1, days: 5, source: "Team feedback" },
       { title: "The laser cutter is a single point of failure", by: 0, days: 25, horizon: "long", category: "Equipment" },
+    ],
+    inbox: [
+      { text: "Paint line stopped twice waiting on parts", from: 1, hours: 30, source: "Metric" },
+      { text: "New estimator needs access to the pricing sheet", from: 3, hours: 9 },
     ],
     prior: {
       ago: 8,
@@ -386,6 +406,24 @@ export async function writeDemo(tx: Tx, now: number) {
 
     for (const p of people) await tx.add("people", p);
     for (const i of issues) await tx.add("issues", i);
+    for (const [n, s] of (t.inbox ?? []).entries())
+      await tx.add("inbox", {
+        ...scope,
+        id: `${t.id}-in${n}`,
+        text: s.text,
+        title: s.text,
+        senderName: typeof s.from === "string" ? s.from : people[s.from]!.name,
+        submitterId: typeof s.from === "string" ? null : people[s.from]!.id,
+        source: s.source ?? "",
+        horizon: "near",
+        status: "waiting",
+        order: n + 1,
+        receivedAt: now - s.hours * 3_600_000,
+        handledAt: null,
+        handledNote: "",
+        intoItemId: null,
+        issueId: null,
+      });
     for (const w of worked) await tx.add("sessionIssues", w);
     for (const d of decisions) await tx.add("decisions", d);
     for (const a of actions) await tx.add("actions", a);

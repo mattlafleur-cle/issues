@@ -150,6 +150,31 @@ export interface Issue extends Scoped {
   createdInSessionId: Id | null;
 }
 
+export type InboxStatus = "waiting" | "later" | "added" | "combined" | "dismissed" | "sent";
+
+/** A raw submission. Facilitator only: it may hold words nobody meant for the room. */
+export interface InboxItem extends Scoped {
+  /** Exactly as received. Never overwritten and never shown to the room. */
+  text: string;
+  /** Working wording. This is what goes on the Issues List. */
+  title: string;
+  /** The name as given, kept even when it matches nobody on the roster. */
+  senderName: string;
+  submitterId: Id | null;
+  source: string;
+  horizon: Horizon;
+  status: InboxStatus;
+  order: number;
+  receivedAt: Ms;
+  handledAt: Ms | null;
+  /** Why it was dismissed, or where it was sent. */
+  handledNote: string;
+  /** The inbox item this one was combined into. */
+  intoItemId: Id | null;
+  /** The issue it became or was combined into. */
+  issueId: Id | null;
+}
+
 export type RelationshipKind = "related" | "tangent" | "split" | "resolved_by" | "from_action";
 
 /** fromId is the source. For "from_action" it is an action id; otherwise both ends are issues. */

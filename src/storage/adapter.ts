@@ -5,6 +5,7 @@ import type {
   Decision,
   Firm,
   Id,
+  InboxItem,
   Issue,
   Person,
   Playbook,
@@ -32,6 +33,7 @@ export interface Tables {
   teams: Team;
   people: Person;
   issues: Issue;
+  inbox: InboxItem;
   relationships: Relationship;
   sessions: Session;
   sessionIssues: SessionIssue;
@@ -48,6 +50,7 @@ export type ScopedTable = { [K in TableName]: Tables[K] extends Scoped ? K : nev
 export const SCOPED_TABLES: ScopedTable[] = [
   "people",
   "issues",
+  "inbox",
   "relationships",
   "sessions",
   "sessionIssues",

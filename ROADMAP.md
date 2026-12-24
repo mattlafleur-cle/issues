@@ -4,11 +4,11 @@
 
 One advisor, one browser, fictional information. Reusable playbooks, separate client and team workspaces, a persistent Issues List, the live IDS workspace, presentation mode, recap, history and a simple action list.
 
-Added at the owner's request: weekly action completion rate, issue sources, meeting rating and messages to share.
+Added at the owner's request: weekly action completion rate, issue sources, meeting rating, messages to share and a facilitator inbox for sorting submissions.
 
 **Suggested next step before Milestone 2:** export and restore a single team's workspace as a file. Browser storage is currently the only copy.
 
-**Proposed, not approved:** an issue inbox that collects issues between meetings for the facilitator to accept, merge or redirect. See the first item of Milestone 3.
+**Open question:** how submissions reach the inbox. Today the facilitator types or pastes them. A personal link, form, email or text message each needs the hosted version in Milestone 2 first.
 
 Everything below is planning only. None of it is built, and the app has no placeholder screens for it.
 
@@ -21,7 +21,7 @@ Everything below is planning only. None of it is built, and the app has no place
 
 ## Milestone 3: collaboration
 
-- Issues submitted before the meeting.
+- Issues submitted by team members, arriving in the inbox that already exists.
 - Synchronized participant and audience views, live scribing and conflict handling.
 - Optional independent top-three voting. Votes inform the facilitator's final ranking and do not replace it.
 

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as clock from "@/domain/clock";
 import { addDays, isIsoDate, localDate } from "@/domain/dates";
+import { matchPerson, sortInbox } from "@/domain/inbox";
 import { assignRank, completion, newDraft, prioritiesProblem, validateDraft } from "@/domain/rules";
-import type { Action, Priorities } from "@/domain/types";
+import type { Action, InboxItem, Person, Priorities } from "@/domain/types";
 
 const MIN = 60_000;
 
@@ -111,5 +112,19 @@ describe("follow-through", () => {
     expect(completion(actions, "2026-03-04")).toEqual({ done: 1, total: 2 });
     expect(completion(actions, "2026-03-04", 28)).toEqual({ done: 2, total: 3 });
     expect(completion([], "2026-03-04")).toEqual({ done: 0, total: 0 });
+  });
+});
+
+describe("inbox sorting", () => {
+  it("orders by each choice, with blanks last", () => {
+    const i = (id: string, order: number, receivedAt: number, senderName: string) => ({ id, order, receivedAt, senderName, createdAt: 0 }) as unknown as InboxItem;
+    const items = [i("a", 2, 10, ""), i("b", 1, 30, "Zoe"), i("c", 3, 20, "Ana")];
+    const ids = (sort: Parameters<typeof sortInbox>[1]) => sortInbox(items, sort, (x) => x.senderName).map((x) => x.id).join("");
+    expect([ids("manual"), ids("newest"), ids("oldest"), ids("person")]).toEqual(["bac", "bca", "acb", "cba"]);
+  });
+  it("matches a name only when one active person has it", () => {
+    const p = (id: string, name: string, active = true) => ({ id, name, active }) as Person;
+    const people = [p("1", "Ana Ruiz"), p("2", "Ben"), p("3", "ben"), p("4", "Cal", false)];
+    expect(["ana  ruiz ", "Ben", "Cal", "", "Ana"].map((n) => matchPerson(n, people))).toEqual(["1", null, null, null, null]);
   });
 });

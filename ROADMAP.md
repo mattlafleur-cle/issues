@@ -4,9 +4,7 @@
 
 One advisor, one browser, fictional information. Reusable playbooks, separate client and team workspaces, a persistent Issues List, the live IDS workspace, presentation mode, recap, history and a simple action list.
 
-Added at the owner's request: weekly action completion rate, issue sources, meeting rating, messages to share and a facilitator inbox for sorting submissions.
-
-**Suggested next step before Milestone 2:** export and restore a single team's workspace as a file. Browser storage is currently the only copy.
+Added at the owner's request: weekly action completion rate, issue sources, meeting rating, messages to share, a facilitator inbox for sorting submissions, and backup and restore of one team as a file.
 
 **Open question:** how submissions reach the inbox. Today the facilitator types or pastes them. A personal link, form, email or text message each needs the hosted version in Milestone 2 first.
 

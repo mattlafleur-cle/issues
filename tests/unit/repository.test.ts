@@ -5,6 +5,7 @@ import { elapsed } from "@/domain/clock";
 import { buildAudienceView, buildSharedRecap, recapToText } from "@/domain/projection";
 import type { OutcomeKind, SolveDraft } from "@/domain/types";
 import { ALL_TABLES, SCOPED_TABLES } from "@/storage/adapter";
+import { parseBackup } from "@/storage/backup";
 import { createIdbAdapter } from "@/storage/idb";
 import { createRepository, type Repository, type TeamRepository } from "@/storage/repository";
 
@@ -54,6 +55,79 @@ async function draftFor(t: TeamRepository, sessionId: string, issueId: string, o
 }
 
 const act = (key: string, ownerId: string, dueDate = "2026-02-04") => ({ key, description: `Do ${key}`, ownerId, dueDate });
+
+describe("backup", () => {
+  async function filled(name: string) {
+    const made = await newTeam(name);
+    const a = await made.t.addIssue({ title: "a" });
+    await made.t.receiveInbox([{ text: "raw" }]);
+    const s = await start(made.t);
+    await made.t.focusIssue(s.id, a.id);
+    await made.t.saveAdvisorNote(s.id, a.id, "note");
+    return { ...made, session: s };
+  }
+  const file = async (t: TeamRepository) => parseBackup(JSON.stringify(await t.backup()));
+
+  it("restores everything into an empty browser, with the clock stopped at the backup", async () => {
+    const { t, client, team, session } = await filled("A");
+    clock += 5 * MIN;
+    const backup = await file(t);
+    const before = await t.load();
+    const other = createRepository(createIdbAdapter(`test-${dbCount++}`), { now: () => clock });
+    await other.prepare();
+    clock += 9999 * MIN;
+    await other.restoreTeam(backup, { replace: false });
+    const back = other.team(client.id, team.id);
+    const after = await back.load();
+    expect({ ...after, sessions: [] }).toEqual({ ...before, sessions: [] });
+    expect(after.sessions[0]!.clock.runningSince).toBeNull();
+    expect(elapsed(after.sessions[0]!.clock, clock)).toBe(5 * MIN);
+    expect((await back.inbox()).items).toHaveLength(1);
+    expect((await back.advisorNotes(session.id))[0]!.text).toBe("note");
+  });
+
+  it("replaces only the same team, and only when told to", async () => {
+    const a = await filled("A");
+    const b = await filled("B");
+    const backup = await file(a.t);
+    await a.t.addIssue({ title: "later" });
+    const untouched = await b.t.backup();
+    await expect(repo.restoreTeam(backup, { replace: false })).rejects.toThrow(/already here/);
+    expect((await a.t.load()).issues).toHaveLength(2);
+    await repo.restoreTeam(backup, { replace: true });
+    await repo.restoreTeam(backup, { replace: true });
+    expect((await a.t.load()).issues.map((i) => i.title)).toEqual(["a"]);
+    expect(await b.t.backup()).toEqual(untouched);
+  });
+
+  it("refuses damaged files and anything reaching into another team", async () => {
+    const a = await filled("A");
+    const b = await filled("B");
+    const good = JSON.stringify(await a.t.backup());
+    const bent = (fn: (x: ReturnType<typeof parseBackup>) => void) => {
+      const x = JSON.parse(good);
+      fn(x);
+      return JSON.stringify(x);
+    };
+    for (const bad of [
+      "hello",
+      "{}",
+      good.slice(0, -20),
+      bent((x) => (x.version = 99)),
+      bent((x) => delete (x.tables as Partial<typeof x.tables>).inbox),
+      bent((x) => (x.tables.issues[0]!.teamId = b.team.id)),
+      bent((x) => (x.team.clientId = b.client.id)),
+      bent((x) => x.tables.issues.push(x.tables.issues[0]!)),
+    ])
+      expect(() => parseBackup(bad)).toThrow(/backup/);
+
+    const before = [await a.t.backup(), await b.t.backup()];
+    const theirs = (await b.t.load()).issues[0]!.id;
+    await expect(repo.restoreTeam(parseBackup(bent((x) => (x.tables.issues[0]!.id = theirs))), { replace: true })).rejects.toThrow(/not available/);
+    await expect(repo.restoreTeam(parseBackup(bent((x) => (x.team.settings.timeZone = "Nowhere"))), { replace: true })).rejects.toThrow(/damaged/);
+    expect([await a.t.backup(), await b.t.backup()]).toEqual(before);
+  });
+});
 
 describe("inbox", () => {
   const items = async (t: TeamRepository) => (await t.inbox()).items.sort((a, b) => a.order - b.order);

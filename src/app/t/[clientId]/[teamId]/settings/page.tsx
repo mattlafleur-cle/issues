@@ -5,8 +5,9 @@ import { useGo } from "@/components/app-gate";
 import { PlaybookEditor } from "@/components/playbook-editor";
 import { Button } from "@/components/ui/button";
 import { Card, Field, Input, Select } from "@/components/ui/field";
-import { repository, useLive, useWorkspace } from "@/lib/data";
+import { repository, useLive, useToday, useWorkspace } from "@/lib/data";
 import { announce, saves } from "@/lib/saves";
+import { backupFileName } from "@/storage/backup";
 
 const load = () => repository.home();
 
@@ -14,6 +15,7 @@ export default function SettingsPage() {
   const { w, repo } = useWorkspace();
   const { data } = useLive("home", load);
   const go = useGo();
+  const today = useToday();
   const { settings } = w.team;
   const [chosen, setChosen] = useState(settings.source.playbookId);
   const [confirming, setConfirming] = useState(false);
@@ -25,6 +27,19 @@ export default function SettingsPage() {
       return true;
     });
     if (ok) announce(done);
+  };
+
+  const download = async () => {
+    if (!(await saves.flush())) return announce("Some text is not saved yet. Choose Retry before making a backup.", "alert");
+    const backup = await saves.perform(() => repo.backup());
+    if (!backup) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = backupFileName(backup, today);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    announce("Backup downloaded.");
   };
 
   return (
@@ -102,6 +117,15 @@ export default function SettingsPage() {
             <PlaybookEditor key={JSON.stringify(settings.content)} content={settings.content} saveLabel="Save for this team" onSave={(content) => void save(() => repo.updateSettings({ content }), "Saved for this team's future sessions.")} />
           </div>
         </details>
+      </Card>
+
+      <Card>
+        <h2 className="text-lg font-semibold">Back up this team</h2>
+        <p className="mt-1 mb-4 text-muted">
+          Downloads everything for this team as one file. To bring it back, choose Restore a backup on the home screen. The
+          file includes your private notes and raw inbox messages and is not encrypted, so do not share it.
+        </p>
+        <Button onClick={() => void download()}>Download backup</Button>
       </Card>
 
       <Card>

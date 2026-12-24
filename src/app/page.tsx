@@ -1,8 +1,9 @@
 "use client";
 
-import { Plus, RotateCcw, Search } from "lucide-react";
+import { Plus, RotateCcw, Search, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { GoLink, useGo } from "@/components/app-gate";
+import { RestoreDialog } from "@/components/restore-dialog";
 import { SiteHeader } from "@/components/site-header";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -24,7 +25,7 @@ export default function HomePage() {
   const { data, error } = useLive("home", loadHome);
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
-  const [dialog, setDialog] = useState<"client" | "reset" | Client | null>(null);
+  const [dialog, setDialog] = useState<"client" | "reset" | "restore" | Client | null>(null);
   if (error) return <p className="p-10">Your clients could not be loaded. Reload the page to try again.</p>;
   if (!data) return <p className="p-10 text-muted">Loading...</p>;
 
@@ -103,7 +104,7 @@ export default function HomePage() {
 
         <footer className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-5 text-sm text-muted">
           <p className="max-w-2xl">
-            Everything is stored in this browser on this computer. Clearing site data deletes it for good, and anyone who
+            Everything is stored in this browser on this computer. Clearing site data deletes it unless you have a backup, and anyone who
             can use this browser can read it. Do not enter real client information.
           </p>
           <div className="ml-auto flex flex-wrap items-center gap-4">
@@ -111,6 +112,9 @@ export default function HomePage() {
               <input type="checkbox" className="size-4" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
               Show archived teams
             </label>
+            <Button size="sm" onClick={() => setDialog("restore")}>
+              <Upload /> Restore a backup
+            </Button>
             {data.clients.length > 0 && (
               <Button size="sm" onClick={() => (hasDemo ? setDialog("reset") : void loadDemo())}>
                 <RotateCcw /> {hasDemo ? "Reset demos" : "Load demo workspaces"}
@@ -120,6 +124,7 @@ export default function HomePage() {
         </footer>
       </main>
 
+      {dialog === "restore" && <RestoreDialog teamIds={data.teams.map((t) => t.team.id)} onClose={() => setDialog(null)} />}
       <Dialog open={dialog === "reset"} onOpenChange={() => setDialog(null)} title="Reset the demo workspaces?" description="The three seeded demo teams return to their starting point. Your own clients and any team you added yourself are not touched.">
         <div className="flex justify-end gap-3">
           <Button onClick={() => setDialog(null)}>Cancel</Button>

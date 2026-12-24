@@ -30,6 +30,8 @@ import type {
 } from "@/domain/types";
 import { FIRM, shippedPlaybooks } from "@/config/playbooks";
 import { SCOPED_TABLES, type ScopedTable, type StorageAdapter, type Tables, type Tx } from "./adapter";
+import { BACKUP_FORMAT, type Backup } from "./backup";
+import { DB_VERSION } from "./idb";
 import { demoTeamIds, writeDemo } from "./seed";
 
 export interface RepoOptions {
@@ -287,6 +289,35 @@ export function createRepository(db: StorageAdapter, options: RepoOptions = {}) 
         for (const s of await tx.all("sessions")) if (s.teamId !== teamId) await pause(tx, s);
       }),
 
+    /** Puts one team back from a checked file. Replaces that team only, and only when asked to. */
+    restoreTeam: (backup: Backup, { replace }: { replace: boolean }) =>
+      write(async (tx) => {
+        const { client, team, tables } = backup;
+        const current = await tx.get("teams", team.id);
+        if (current && current.clientId !== client.id) throw new ScopeError("Team");
+        if (current && !replace) throw new RuleError("This team is already here. Confirm that you want to replace it.");
+        try {
+          if (!isTimeZone(team.settings.timeZone)) throw new RuleError("");
+          checkContent(team.settings.content);
+        } catch {
+          throw new RuleError("This backup file is damaged or incomplete. Nothing was changed.");
+        }
+        if (!(await tx.get("clients", client.id)))
+          await tx.add("clients", { id: client.id, firmId: FIRM.id, name: client.name, demo: client.demo, createdAt: client.createdAt });
+        for (const table of SCOPED_TABLES)
+          for (const record of await tx.byTeam(table, team.id)) await tx.remove(table, record.id);
+        // Back on the client list even if it was archived.
+        await tx.put("teams", { ...team, archivedAt: null });
+        for (const table of SCOPED_TABLES)
+          for (const record of tables[table]) {
+            // An id still in use belongs to another team. Never overwrite it.
+            if (await tx.get(table, record.id)) throw new ScopeError();
+            await tx.add(table, record);
+          }
+        // A clock that was running stops at the moment of the backup.
+        for (const s of tables.sessions) await tx.put("sessions", { ...s, clock: pauseClock(s.clock, backup.exportedAt) });
+      }),
+
     /** Replaces the seeded teams only. Anything an advisor created is left alone. */
     resetDemo: () =>
       write(async (tx) => {
@@ -493,6 +524,14 @@ function createTeamRepository(ctx: TeamContext) {
         snapshots: await mine(tx, "snapshots"),
         revisions: (await mine(tx, "recapRevisions")).sort((a, b) => b.number - a.number),
       })),
+
+    /** Everything this team has, private notes included. For the facilitator's own backup only. */
+    backup: (): Promise<Backup> =>
+      read(async (tx, p) => {
+        const tables: Record<string, unknown> = {};
+        for (const table of SCOPED_TABLES) tables[table] = await mine(tx, table);
+        return { format: BACKUP_FORMAT, version: DB_VERSION, exportedAt: now(), ...p, tables: tables as Backup["tables"] };
+      }),
 
     // Team, roster and preferences
 

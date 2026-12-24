@@ -2,7 +2,7 @@
 
 A meeting app for the Identify, Discuss, Solve part of a leadership meeting, or for a standalone problem-solving session. One advisor can run it for many clients from a clean, separate workspace for each team.
 
-**This is a local demo. Use fictional information only.** Everything is kept in one browser on one computer. There is no login and no access control. Clearing the browser's site data deletes every workspace for good, and there is no backup yet.
+**This is a local demo. Use fictional information only.** Everything is kept in one browser on one computer. There is no login and no access control. Clearing the browser's site data deletes every workspace, so download backups.
 
 ## Start it
 
@@ -42,6 +42,7 @@ No cloud account, key or paid service is needed. The app makes no outside reques
 - Opening another client's team pauses any session still running elsewhere, including in another tab.
 - Advisor-only notes are hidden in presentation, recaps, copies and print. They are visible on the normal screen, so choose **Present** before sharing it.
 - **Actions done** counts actions due in the seven days ending today, against a goal of 90 percent. Late finishes count as done.
+- **Back up** a team from its Settings. **Restore a backup** is at the bottom of the home screen. Each file holds one team, including your private notes and raw inbox messages, and is not encrypted. Restoring replaces that team only.
 - The **Inbox** holds submissions until you sort them. Reword, arrange, combine, set aside, dismiss, send to another team at the same client, or add to the Issues List. **Handled** shows every past choice and can return most items. For now you type or paste submissions yourself, one per line.
 - The original words of a submission stay with you. The room and the recap only see the wording you put on the Issues List.
 - When adding an issue, **Came from** records whether it started with the Scorecard, a Rock, a headline or something else. The Issues List can be filtered by it.

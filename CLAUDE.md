@@ -14,7 +14,7 @@ Read [PRODUCT_VISION.md](PRODUCT_VISION.md) for intent and [ARCHITECTURE.md](ARC
 
 ## Scope
 
-Milestone 1 only: the IDS block, local, one operator. The owner also asked for the completion rate, issue sources, meeting rating, messages to share and the inbox. Intake into the inbox is undecided, so do not build a channel for it. Do not add other agenda segments, disabled tabs or placeholders. [ROADMAP.md](ROADMAP.md) items are documentation until the owner asks for them. Going online (Milestone 2) is decided but not started: do not begin it, and do not make choices that would block it.
+Milestone 1 only: the IDS block, local, one operator. The owner also asked for the completion rate, issue sources, meeting rating, messages to share, the inbox, and team backup and restore. Intake into the inbox is undecided, so do not build a channel for it. Do not add other agenda segments, disabled tabs or placeholders. [ROADMAP.md](ROADMAP.md) items are documentation until the owner asks for them. Going online (Milestone 2) is decided but not started: do not begin it, and do not make choices that would block it.
 
 ## Rules to keep
 
@@ -25,7 +25,7 @@ Milestone 1 only: the IDS block, local, one operator. The owner also asked for t
 5. **The app never concludes for the room.** No preselected outcome, no automatic closing of related issues, no forced ending at zero.
 6. **Time comes from timestamps.** Do not count ticks.
 7. **Repeats are safe.** Any new confirming action must survive a double click and a stale tab.
-8. **Stored data is migrated.** Bump `DB_VERSION` and add a step.
+8. **Stored data is migrated.** Bump `DB_VERSION`, add a step, and upgrade older backup files in `parseBackup`.
 9. **No outside services.** No telemetry, external AI, remote fonts, messaging, deployment or real client data. The tests and seed use fictional people only.
 
 ## Wording

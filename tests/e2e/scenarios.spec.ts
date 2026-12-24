@@ -628,3 +628,43 @@ test("10. the inbox is sorted before anything reaches the list", async ({ page }
   await nav.getByRole("link", { name: "Inbox 1 waiting" }).click();
   await expect(rows).toContainText("mileage form");
 });
+
+test("11. a backup brings a team back after the browser is cleared", async ({ page, browser }) => {
+  await h.loadDemos(page);
+  await page.getByRole("link", { name: "Leadership Team", exact: true }).click();
+  await page.getByLabel("Add a near-term issue").fill("Only in the backup");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Only in the backup", exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Team" }).getByRole("link", { name: "Settings" }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download backup" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^Harbor-Concierge-Care_Leadership-Team_\d{4}-\d\d-\d\d\.json$/);
+  const path = await download.path();
+
+  const clean = await browser.newContext();
+  const fresh = await clean.newPage();
+  await fresh.goto("/");
+  await expect(fresh.getByText("No clients yet")).toBeVisible();
+  const restore = async () => {
+    await fresh.getByRole("button", { name: "Restore a backup" }).click();
+    await fresh.getByLabel("Backup file").setInputFiles(path);
+    await expect(fresh.getByRole("dialog")).toContainText("Harbor Concierge Care / Leadership Team");
+  };
+  await fresh.getByRole("button", { name: "Restore a backup" }).click();
+  await fresh.getByLabel("Backup file").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("nope") });
+  await expect(fresh.getByText("This is not a backup file from this app.")).toBeVisible();
+  await expect(fresh.getByRole("button", { name: "Restore team" })).toBeDisabled();
+  await fresh.keyboard.press("Escape");
+  await restore();
+  await fresh.getByRole("button", { name: "Restore team" }).click();
+  await expect(fresh.getByRole("button", { name: "Only in the backup", exact: true })).toBeVisible();
+
+  await h.goHome(fresh);
+  await restore();
+  await expect(fresh.getByText("This team is already here.")).toBeVisible();
+  const { violations } = await new AxeBuilder({ page: fresh }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(violations.map((v) => `${v.id} ${v.nodes[0]?.html} ${v.nodes[0]?.failureSummary}`)).toEqual([]);
+  await fresh.screenshot({ path: "test-results/shots/restore.png" });
+  await fresh.getByRole("button", { name: "Replace this team" }).click();
+  await expect(fresh.getByRole("button", { name: "Only in the backup", exact: true })).toHaveCount(1);
+  await clean.close();
+});

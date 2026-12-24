@@ -79,6 +79,10 @@ Individual meeting scores and reasons live on the session. The projection passes
 
 Recap edits are stored as differences on top of the recorded recap. The record itself never changes.
 
+## Backup
+
+`src/storage/backup.ts` defines the file: one team, every scoped table, and the storage version. It is private, not shared output. Restoring checks the whole file, replaces that team in one transaction, and refuses any id that another team is using. A running clock stops at the moment of the backup.
+
 ## Storage versions
 
 `src/storage/idb.ts` sets `DB_VERSION` and runs numbered migration steps. Add a step for each change and never edit one that has shipped. Version 2 added meeting ratings and messages to share. Older sessions and recaps get empty values and are otherwise unchanged. Version 3 added the inbox.

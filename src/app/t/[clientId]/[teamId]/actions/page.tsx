@@ -8,6 +8,7 @@ import { Badge, Empty, Field, Input, Select } from "@/components/ui/field";
 import { GoLink } from "@/components/app-gate";
 import { formatDate, localDate } from "@/domain/dates";
 import { isOverdue } from "@/domain/rules";
+import { CompletionRate } from "@/components/completion-rate";
 import type { Action } from "@/domain/types";
 import { useToday, useWorkspace } from "@/lib/data";
 import { announce, saves } from "@/lib/saves";
@@ -36,6 +37,7 @@ export default function ActionsPage() {
           ))}
         </div>
       </div>
+      <CompletionRate />
       {shown.length === 0 ? (
         <Empty title={filter === "overdue" ? "Nothing is overdue" : filter === "done" ? "No completed actions yet" : "No open actions"}>
           {w.actions.length === 0 && <p>Actions appear here when the team agrees them in a session.</p>}

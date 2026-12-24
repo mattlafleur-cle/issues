@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { FOLLOW_UP_LABELS } from "@/domain/rules";
+import { FOLLOW_UP_LABELS, sourceLabel } from "@/domain/rules";
 import { formatDate } from "@/domain/dates";
 import { ISSUE_SOURCES, type Issue } from "@/domain/types";
 import { useWorkspace } from "@/lib/data";
@@ -72,11 +72,11 @@ export function IssueDialog({ issue, onClose }: { issue: Issue; onClose: () => v
           <Field id={`${id}-o`} label="Desired outcome">{(a) => <Textarea {...a} name="outcome" defaultValue={issue.desiredOutcome} />}</Field>
           <Field id={`${id}-by`} label="Raised by">{(a) => <Select {...a} name="by" defaultValue={issue.submitterId ?? ""}>{personOptions}</Select>}</Field>
           <Field id={`${id}-ow`} label="Owner">{(a) => <Select {...a} name="owner" defaultValue={issue.ownerId ?? ""}>{personOptions}</Select>}</Field>
-          <Field id={`${id}-s`} label="Source">
+          <Field id={`${id}-s`} label="Came from">
             {(a) => (
               <Select {...a} name="source" defaultValue={issue.source}>
                 <option value="">Not recorded</option>
-                {ISSUE_SOURCES.map((s) => <option key={s}>{s}</option>)}
+                {ISSUE_SOURCES.map((s) => <option key={s} value={s}>{sourceLabel(s, w.team.settings.content.terms)}</option>)}
               </Select>
             )}
           </Field>

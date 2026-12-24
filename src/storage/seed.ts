@@ -46,6 +46,9 @@ interface SeedTeam {
   prior: {
     ago: number;
     minutes: number;
+    /** Scores in roster order. */
+    ratings: [score: number, reason?: string][];
+    messages?: string;
     worked: {
       title: string;
       real: string;
@@ -103,6 +106,8 @@ const TEAMS: SeedTeam[] = [
     prior: {
       ago: 7,
       minutes: 52,
+      ratings: [[9], [8], [7, "We started ten minutes late."], [9], [8]],
+      messages: "The evening lead now answers the main line after 4:45 pm.",
       worked: [
         {
           title: "Phones go unanswered after 5 pm",
@@ -150,6 +155,7 @@ const TEAMS: SeedTeam[] = [
     prior: {
       ago: 6,
       minutes: 58,
+      ratings: [[8], [9], [8]],
       worked: [
         {
           title: "Open shifts are posted in three places",
@@ -190,6 +196,7 @@ const TEAMS: SeedTeam[] = [
     prior: {
       ago: 8,
       minutes: 61,
+      ratings: [[8], [6, "We spent too long on updates before solving anything."], [8], [9]],
       worked: [
         {
           title: "Rush orders keep bumping scheduled jobs",
@@ -309,6 +316,8 @@ export async function writeDemo(tx: Tx, now: number) {
       lastDecisionId: null,
       clock: { ...newClock(content.timing.durationMin, start), accumulatedMs: end - start, runningSince: null },
       recapEdits: {},
+      ratings: Object.fromEntries(t.prior.ratings.map(([score, reason], n) => [people[n]!.id, { score, reason: reason ?? "" }])),
+      messages: t.prior.messages ?? "",
       createdAt: start,
       finalizedAt: end,
     };

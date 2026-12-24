@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Id } from "@/domain/types";
+import { sourceLabel } from "@/domain/rules";
+import { ISSUE_SOURCES, type Id } from "@/domain/types";
 import { useWorkspace } from "@/lib/data";
 import { announce, saves } from "@/lib/saves";
 import { Button } from "./ui/button";
@@ -65,7 +66,8 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
     };
   }, [show, session?.id, working]);
 
-  const tangent = session?.content.terms.tangent ?? w.team.settings.content.terms.tangent;
+  const terms = (session?.content ?? w.team.settings.content).terms;
+  const tangent = terms.tangent;
   const copy = useMemo(
     () =>
       ({
@@ -89,7 +91,7 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
             setBusy(true);
             const added = await saves.perform(() =>
               repo.addIssue(
-                { title: String(form.get("title")), submitterId: String(form.get("by")) || null, horizon: form.get("long") ? "long" : "near" },
+                { title: String(form.get("title")), submitterId: String(form.get("by")) || null, source: String(form.get("source") ?? ""), horizon: form.get("long") ? "long" : "near" },
                 { sessionId: request.sessionId, linkTo: request.from, kind: request.kind === "issue" ? undefined : request.kind },
               ),
             );
@@ -113,6 +115,16 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
                 </Select>
               )}
             </Field>
+            {request?.kind === "issue" && (
+              <Field id={`${id}-source`} label="Came from (optional)">
+                {(a) => (
+                  <Select {...a} name="source" defaultValue="">
+                    <option value="">Not recorded</option>
+                    {ISSUE_SOURCES.map((s) => <option key={s} value={s}>{sourceLabel(s, terms)}</option>)}
+                  </Select>
+                )}
+              </Field>
+            )}
             <label className="flex min-h-11 items-center gap-2">
               <input type="checkbox" name="long" className="size-4" /> Long-term
             </label>

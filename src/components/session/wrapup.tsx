@@ -6,6 +6,7 @@ import { Recap } from "@/components/recap";
 import { RecapTools } from "@/components/recap-tools";
 import { Button } from "@/components/ui/button";
 import { applyRecapEdits, buildSharedRecap, type SharedSource } from "@/domain/projection";
+import { CloseMeeting } from "./close-meeting";
 import { useNow, useWorkspace } from "@/lib/data";
 import { saves } from "@/lib/saves";
 import type { LiveProps } from "./context";
@@ -27,7 +28,7 @@ export function WrapUp({ session, work, present, source }: LiveProps & { source:
         <div className="mr-auto">
           <h1 tabIndex={-1} data-phase-heading className="text-2xl font-semibold">Review the recap</h1>
           <p className="text-muted">
-            {unfinished ? "The last issue has no outcome yet, so it stays open. " : ""}Advisor notes are never included.
+            {unfinished ? "The last issue has no outcome yet, so it stays open. " : ""}Advisor notes and individual ratings are never included.
           </p>
         </div>
         <Button onClick={() => void saves.perform(() => repo.setPhase(session.id, unfinished ? "work" : "prioritize"))}>Back to the meeting</Button>
@@ -49,7 +50,9 @@ export function WrapUp({ session, work, present, source }: LiveProps & { source:
           Finish and save record
         </Button>
       </div>
+      {!present && <CloseMeeting session={session} />}
       <Recap
+        editMessages={false}
         base={recap}
         edits={edits}
         onEdit={

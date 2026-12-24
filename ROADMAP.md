@@ -4,7 +4,11 @@
 
 One advisor, one browser, fictional information. Reusable playbooks, separate client and team workspaces, a persistent Issues List, the live IDS workspace, presentation mode, recap, history and a simple action list.
 
+Added at the owner's request: weekly action completion rate, issue sources, meeting rating and messages to share.
+
 **Suggested next step before Milestone 2:** export and restore a single team's workspace as a file. Browser storage is currently the only copy.
+
+**Proposed, not approved:** an issue inbox that collects issues between meetings for the facilitator to accept, merge or redirect. See the first item of Milestone 3.
 
 Everything below is planning only. None of it is built, and the app has no placeholder screens for it.
 
@@ -29,7 +33,7 @@ Everything below is planning only. None of it is built, and the app has no place
 
 ## Milestone 5: complete meeting agenda
 
-Build around the existing IDS module.
+Build around the existing IDS module. The rating and messages already in wrap-up move into Conclude.
 
 | Segment | Minutes |
 | --- | --- |

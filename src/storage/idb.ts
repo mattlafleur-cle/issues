@@ -1,16 +1,23 @@
-import { openDB, type IDBPDatabase } from "idb";
+import { openDB, type IDBPDatabase, type IDBPTransaction } from "idb";
 import { ALL_TABLES, SCOPED_TABLES, type StorageAdapter, type TableName, type Tx } from "./adapter";
 
 export const DB_NAME = "maple-creek-ids";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 /** Add one numbered step per release. Never edit a step that has shipped. */
-function migrate(db: IDBPDatabase, from: number) {
+async function migrate(db: IDBPDatabase, from: number, tx: IDBPTransaction<unknown, string[], "versionchange">) {
   if (from < 1) {
     for (const name of ALL_TABLES) {
       const store = db.createObjectStore(name, { keyPath: "id" });
       if ((SCOPED_TABLES as string[]).includes(name)) store.createIndex("byTeam", "teamId");
     }
+  }
+  if (from < 2) {
+    // Meeting ratings and messages to share. Older meetings simply have none.
+    for (const s of await tx.objectStore("sessions").getAll())
+      await tx.objectStore("sessions").put({ ...s, ratings: {}, messages: "" });
+    for (const s of await tx.objectStore("snapshots").getAll())
+      await tx.objectStore("snapshots").put({ ...s, recap: { ...s.recap, rating: null, messages: "" } });
   }
 }
 
@@ -18,7 +25,7 @@ export function createIdbAdapter(name = DB_NAME): StorageAdapter {
   let opened: Promise<IDBPDatabase> | null = null;
   const open = () => {
     opened ??= openDB(name, DB_VERSION, {
-      upgrade: (db, from) => migrate(db, from),
+      upgrade: (db, from, _to, tx) => migrate(db, from, tx),
       // Let a newer tab upgrade instead of blocking it.
       blocking: (_c, _b, event) => (event.target as IDBDatabase).close(),
       terminated: () => (opened = null),

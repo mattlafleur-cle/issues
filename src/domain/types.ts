@@ -109,6 +109,12 @@ export const ISSUE_SOURCES = [
   "Other",
 ] as const;
 
+/** One person's score for the meeting. The reason matters most when the score is low. */
+export interface Rating {
+  score: number;
+  reason: string;
+}
+
 export type FollowUpKind = "research" | "escalated" | "deferred" | "rock";
 
 export interface FollowUp {
@@ -186,6 +192,10 @@ export interface Session extends Scoped {
   lastDecisionId: Id | null;
   clock: SessionClock;
   recapEdits: Record<string, string>;
+  /** Scores by person id. Clients see the average only. */
+  ratings: Record<Id, Rating>;
+  /** What people outside the room should hear, one message per line. */
+  messages: string;
   createdAt: Ms;
   finalizedAt: Ms | null;
 }

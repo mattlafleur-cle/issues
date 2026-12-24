@@ -419,6 +419,9 @@ for (const [name, width, height] of [["laptop", 1366, 768], ["projector", 1920, 
     await page.getByRole("link", { name: "Leadership Team", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Issues", level: 1 })).toBeVisible();
     await check("issues");
+    await page.getByRole("navigation", { name: "Team" }).getByRole("link", { name: "Actions" }).click();
+    await expect(page.getByRole("region", { name: "Actions done" })).toContainText("1 of 2 actions");
+    await check("actions");
     await page.getByRole("navigation", { name: "Team" }).getByRole("link", { name: "Settings" }).click();
     await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
     await check("settings");
@@ -455,6 +458,10 @@ for (const [name, width, height] of [["laptop", 1366, 768], ["projector", 1920, 
     await check("after");
     await page.getByRole("button", { name: "Finish the session" }).click();
     await expect(page.getByTestId("recap")).toBeVisible();
+    await page.getByLabel("Renee Alvarado").selectOption("7");
+    await page.getByLabel("What would have made it better for Renee Alvarado?").fill("Start on time.");
+    await page.getByLabel("Messages to share").fill("Tom owns onboarding.");
+    await h.saved(page);
     await check("wrapup");
     if (name === "laptop") await page.pdf({ path: "test-results/shots/recap.pdf", format: "Letter" });
   });
@@ -472,4 +479,56 @@ test("8e. issues can be ranked and reordered by dragging", async ({ page }) => {
   await page.getByRole("button", { name: "Start IDS", exact: true }).click();
   await page.getByRole("list", { name: "Open issues" }).getByRole("listitem").filter({ hasText: MENTOR }).dragTo(page.getByText("Not chosen").nth(1));
   await expect(page.getByRole("button", { name: "Work on number 2" })).toBeVisible();
+});
+
+test("9. completion rate, issue sources, ratings and messages", async ({ page }) => {
+  await h.loadDemos(page);
+  await page.getByRole("link", { name: "Leadership Team", exact: true }).click();
+
+  // An off-track number goes on the list with its source and can be found by it.
+  await page.getByRole("heading", { name: "Issues", level: 1 }).click();
+  await page.keyboard.press("n");
+  await page.getByLabel("Issue", { exact: true }).fill("On-time visits fell to 81 percent");
+  await page.getByLabel("Came from (optional)").selectOption({ label: "Scorecard" });
+  await page.getByRole("button", { name: "Add issue" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByLabel("Came from", { exact: true }).selectOption({ label: "Scorecard" });
+  const near = page.getByRole("region", { name: "Near-term issues" }).getByRole("listitem");
+  await expect(near).toHaveCount(3);
+  await expect(near.last()).toContainText("On-time visits fell to 81 percent");
+
+  const rate = page.getByRole("region", { name: "Actions done" });
+  await page.getByRole("navigation", { name: "Team" }).getByRole("link", { name: "Actions" }).click();
+  await expect(rate).toContainText("50% done: 1 of 2 actions");
+  await page.getByRole("checkbox", { name: "Done: Review missed-call counts" }).click();
+  await expect(rate).toContainText("100% done: 2 of 2 actions");
+
+  await page.getByRole("navigation", { name: "Team" }).getByRole("link", { name: "Session" }).click();
+  await expect(page.getByRole("region", { name: "Preparation" })).toContainText("We started ten minutes late.");
+  await page.getByRole("button", { name: "Start IDS", exact: true }).click();
+  await page.getByRole("button", { name: "Wrap up" }).click();
+  await page.getByLabel("Renee Alvarado").selectOption("10");
+  await page.getByLabel("Marcus Bell").selectOption("7");
+  await page.getByLabel("What would have made it better for Marcus Bell?").fill("PRIVATE-reason");
+  await page.getByLabel("Messages to share").fill("Visits start on time\nCall dispatch when late");
+  const recap = page.getByTestId("recap");
+  await expect(recap).toContainText("8.5 out of 10, from 2 people");
+  await expect(recap).toContainText("Call dispatch when late");
+  await expect(recap).not.toContainText("PRIVATE-reason");
+
+  await page.getByRole("button", { name: "Present" }).click();
+  await expect(page.getByRole("button", { name: "Exit presentation" })).toBeVisible();
+  await expect(page.getByLabel("Marcus Bell")).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.innerHTML)).not.toContain("PRIVATE-reason");
+  await page.getByRole("button", { name: "Exit presentation" }).click();
+  await expect(page.getByLabel("What would have made it better for Marcus Bell?")).toHaveValue("PRIVATE-reason");
+
+  await page.getByRole("button", { name: "Finish and save record" }).click();
+  await expect(page.getByRole("heading", { name: "Where the actions stand today" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("PRIVATE-reason");
+  await page.getByRole("button", { name: "Edit wording" }).click();
+  await page.getByLabel("One message per line").fill("Visits start on time");
+  await page.getByRole("button", { name: "Save revision" }).click();
+  await expect(page.getByRole("button", { name: "Edit wording" })).toBeVisible();
+  await expect(recap).not.toContainText("Call dispatch when late");
 });

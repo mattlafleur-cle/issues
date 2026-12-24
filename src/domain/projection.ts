@@ -1,6 +1,6 @@
 import { addDays, formatDate } from "./dates";
 import { elapsed } from "./clock";
-import { byOrder, FOLLOW_UP_LABELS, OUTCOME_LABELS } from "./rules";
+import { averageRating, byOrder, FOLLOW_UP_LABELS, OUTCOME_LABELS } from "./rules";
 import type {
   Action,
   Client,
@@ -65,6 +65,9 @@ export interface SharedRecap {
   playbookName: string;
   playbookVersion: number;
   note: string;
+  /** The average and head count only. Who gave which score stays with the facilitator. */
+  rating: { average: number; count: number } | null;
+  messages: string;
   issues: RecapIssue[];
   actionsByOwner: { owner: string; actions: RecapAction[] }[];
   followUps: { id: Id; issue: string; label: string; detail: string; nextStep: string; reviewDate: IsoDate | null; bringBackBy: string }[];
@@ -117,6 +120,8 @@ export function buildSharedRecap(source: SharedSource, now: Ms): SharedRecap {
     playbookName: session.source.name,
     playbookVersion: session.source.version,
     note: "",
+    rating: averageRating(session),
+    messages: session.messages,
     issues: worked.map((w) => {
       const d = decisions.find((x) => x.id === w.decisionId);
       return {
@@ -165,6 +170,7 @@ export function applyRecapEdits(recap: SharedRecap, edits: Record<string, string
   return {
     ...recap,
     note: pick("note", recap.note),
+    messages: pick("messages", recap.messages),
     issues: recap.issues.map((i) => ({
       ...i,
       realIssue: pick(`issue.${i.id}.real`, i.realIssue),
@@ -185,6 +191,10 @@ export function minutesText(ms: Ms): string {
   return minutes < 1 ? "Under 1 minute" : `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
+export const messageLines = (messages: string) => messages.split("\n").map((m) => m.trim()).filter(Boolean);
+export const ratingText = (r: NonNullable<SharedRecap["rating"]>) =>
+  `${r.average} out of 10, from ${r.count} ${r.count === 1 ? "person" : "people"}`;
+
 export function recapToText(r: SharedRecap): string {
   const lines: string[] = [
     r.firmName,
@@ -196,6 +206,7 @@ export function recapToText(r: SharedRecap): string {
   if (r.scribe) lines.push(`Scribe: ${r.scribe}`);
   lines.push(`Participants: ${r.participants.join(", ") || "None recorded"}`);
   lines.push(`Time: ${minutesText(r.elapsedMs)}`);
+  if (r.rating) lines.push(`Meeting rating: ${ratingText(r.rating)}`);
   if (r.note.trim()) lines.push("", r.note.trim());
   lines.push("", "ISSUES ADDRESSED");
   if (r.issues.length === 0) lines.push("None");
@@ -213,6 +224,11 @@ export function recapToText(r: SharedRecap): string {
       lines.push("", g.owner);
       for (const a of g.actions) lines.push(`- ${a.description} (due ${formatDate(a.dueDate)})`);
     }
+  }
+  const messages = messageLines(r.messages);
+  if (messages.length) {
+    lines.push("", "MESSAGES TO SHARE");
+    for (const m of messages) lines.push(`- ${m}`);
   }
   if (r.followUps.length) {
     lines.push("", "FOLLOW UP");

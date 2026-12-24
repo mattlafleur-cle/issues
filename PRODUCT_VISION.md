@@ -38,6 +38,8 @@ Monday: facilitate one client. Tuesday: start a different client with the same p
 - **The real issue** is the one-sentence refined statement.
 - **Tangent** is a side topic captured as a linked issue.
 - **Action** is one commitment with exactly one accountable person and a due date.
+- **Messages to share** are what people outside the room should hear after the meeting.
+- **Came from** is where an issue started, such as the Scorecard, a Rock or a headline.
 - **Quarterly Rock** is a proposed quarterly priority.
 
 The visual design and wording are original. The app is not affiliated with, licensed by or endorsed by EOS Worldwide or Ninety. Do not imply otherwise.

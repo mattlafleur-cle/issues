@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Badge, Empty, Field, Input, Select } from "@/components/ui/field";
 import { daysBetween, formatDate, localDate } from "@/domain/dates";
-import { byOrder, FOLLOW_UP_LABELS, isCarriedOver, isReviewDue } from "@/domain/rules";
-import type { Horizon, Id, Issue } from "@/domain/types";
+import { byOrder, FOLLOW_UP_LABELS, isCarriedOver, isReviewDue, sourceLabel } from "@/domain/rules";
+import { ISSUE_SOURCES, type Horizon, type Id, type Issue } from "@/domain/types";
 import { useToday, useWorkspace } from "@/lib/data";
 import { announce, saves } from "@/lib/saves";
 
@@ -19,14 +19,17 @@ export default function IssuesPage() {
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>("open");
   const [by, setBy] = useState("");
+  const [from, setFrom] = useState("");
   const [editing, setEditing] = useState<Id | null>(null);
   const [archiving, setArchiving] = useState<Issue | null>(null);
   const q = query.trim().toLowerCase();
+  const { terms } = w.team.settings.content;
   const inView = (i: Issue) => (view === "open" ? i.status === "open" : view === "solved" ? i.status === "solved" : i.status === "archived" || i.status === "dropped");
   const shown = w.issues
     .filter(inView)
     .filter((i) => !by || i.submitterId === by)
-    .filter((i) => !q || [i.title, i.originalTitle, i.realIssue, i.context, i.category, i.source, ...i.tags].join(" ").toLowerCase().includes(q))
+    .filter((i) => !from || i.source === from)
+    .filter((i) => !q || [i.title, i.originalTitle, i.realIssue, i.context, i.category, sourceLabel(i.source, terms), ...i.tags].join(" ").toLowerCase().includes(q))
     .sort(view === "open" ? byOrder : (a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
   const edited = w.issues.find((i) => i.id === editing);
 
@@ -36,8 +39,12 @@ export default function IssuesPage() {
         <h1 className="mr-auto text-2xl font-semibold">Issues</h1>
         <Input aria-label="Search issues" placeholder="Search issues" className="w-52" value={query} onChange={(e) => setQuery(e.target.value)} />
         <Select aria-label="Raised by" className="w-44" value={by} onChange={(e) => setBy(e.target.value)}>
-          <option value="">Raised by anyone</option>
+          <option value="">Raised by all</option>
           {w.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </Select>
+        <Select aria-label="Came from" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)}>
+          <option value="">Any source</option>
+          {ISSUE_SOURCES.map((s) => <option key={s} value={s}>{sourceLabel(s, terms)}</option>)}
         </Select>
         <Select aria-label="Show" className="w-36" value={view} onChange={(e) => setView(e.target.value as View)}>
           <option value="open">Open</option>
@@ -48,7 +55,7 @@ export default function IssuesPage() {
 
       {view === "open" ? (
         (["near", "long"] as const).map((h) => (
-          <IssueSection key={h} horizon={h} issues={shown.filter((i) => i.horizon === h)} filtered={!!q || !!by} onEdit={setEditing} onArchive={setArchiving} />
+          <IssueSection key={h} horizon={h} issues={shown.filter((i) => i.horizon === h)} filtered={!!q || !!by || !!from} onEdit={setEditing} onArchive={setArchiving} />
         ))
       ) : shown.length === 0 ? (
         <Empty title={view === "solved" ? "No solved issues to show" : "Nothing archived"} />
@@ -174,7 +181,7 @@ function IssueSection({ horizon, issues, filtered, onEdit, onArchive }: { horizo
                     {isCarriedOver(i, w.sessions) ? <Badge>Carried over</Badge> : <Badge tone="brand">New</Badge>}
                     <span>{age === 0 ? "Today" : `${age} ${age === 1 ? "day" : "days"}`}</span>
                     {i.submitterId && <span>{nameOf(i.submitterId)}</span>}
-                    {i.source && <span>{i.source}</span>}
+                    {i.source && <span>{sourceLabel(i.source, w.team.settings.content.terms)}</span>}
                     {i.followUp && (
                       <Badge tone={isReviewDue(i, today) ? "alert" : "warn"}>
                         {FOLLOW_UP_LABELS[i.followUp.kind]}

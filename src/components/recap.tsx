@@ -2,12 +2,23 @@
 
 import { useId, type ReactNode } from "react";
 import { formatDate } from "@/domain/dates";
-import { applyRecapEdits, minutesText, type SharedRecap } from "@/domain/projection";
+import { applyRecapEdits, messageLines, minutesText, ratingText, type SharedRecap } from "@/domain/projection";
 import { cn } from "@/lib/cn";
 import { Textarea } from "./ui/field";
 
 /** Renders a shared recap. It accepts projected data only, never stored records. */
-export function Recap({ base, edits, onEdit }: { base: SharedRecap; edits: Record<string, string>; onEdit?: (edits: Record<string, string>) => void }) {
+export function Recap({
+  base,
+  edits,
+  onEdit,
+  editMessages = true,
+}: {
+  base: SharedRecap;
+  edits: Record<string, string>;
+  onEdit?: (edits: Record<string, string>) => void;
+  /** False while messages are being written elsewhere on the same screen. */
+  editMessages?: boolean;
+}) {
   const recap = applyRecapEdits(base, edits);
   if (!onEdit) return <Paper recap={recap} />;
   return (
@@ -15,6 +26,7 @@ export function Recap({ base, edits, onEdit }: { base: SharedRecap; edits: Recor
       <div className="no-print">
         <Paper
           recap={recap}
+          editMessages={editMessages}
           field={(key, value, label) => <EditField label={label} value={value} onChange={(v) => onEdit({ ...edits, [key]: v })} />}
         />
         {base.backlog.length > 0 && (
@@ -42,10 +54,11 @@ function EditField({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-function Paper({ recap: r, field }: { recap: SharedRecap; field?: (key: string, value: string, label: string) => ReactNode }) {
+function Paper({ recap: r, field, editMessages }: { recap: SharedRecap; editMessages?: boolean; field?: (key: string, value: string, label: string) => ReactNode }) {
   const text = (key: string, value: string, label: string, className?: string) =>
     field ? field(key, value, label) : value.trim() && <p className={cn("break-words whitespace-pre-wrap", className)}>{value}</p>;
   const communications = r.issues.filter((i) => field ? i.outcome === "solved_decision" || i.outcome === "solved_actions" || i.communication : i.communication.trim());
+  const messages = messageLines(r.messages);
   const heading = "mt-8 mb-3 border-b border-line pb-1 text-lg font-semibold";
   return (
     <article className="recap-paper mx-auto max-w-3xl rounded-xl border border-line bg-white p-8 sm:p-10" data-testid="recap">
@@ -61,6 +74,12 @@ function Paper({ recap: r, field }: { recap: SharedRecap; field?: (key: string, 
         <dd>{r.participants.join(", ") || "None recorded"}</dd>
         <dt className="text-muted">Time</dt>
         <dd>{minutesText(r.elapsedMs)}</dd>
+        {r.rating && (
+          <>
+            <dt className="text-muted">Rating</dt>
+            <dd>{ratingText(r.rating)}</dd>
+          </>
+        )}
       </dl>
       {(field || r.note.trim()) && <div className="mt-5">{text("note", r.note, "Opening note (optional)")}</div>}
 
@@ -120,6 +139,17 @@ function Paper({ recap: r, field }: { recap: SharedRecap; field?: (key: string, 
               <li key={i.id} className="keep">{text(`issue.${i.id}.communication`, i.communication, `About "${i.realIssue.trim() || i.original}"`)}</li>
             ))}
           </ul>
+        </>
+      )}
+
+      {(messages.length > 0 || (field && editMessages)) && (
+        <>
+          <h2 className={heading}>Messages to share</h2>
+          {field && editMessages ? (
+            field("messages", r.messages, "One message per line")
+          ) : (
+            <ul className="list-disc space-y-1 pl-5">{messages.map((m, n) => <li key={n} className="keep break-words">{m}</li>)}</ul>
+          )}
         </>
       )}
 

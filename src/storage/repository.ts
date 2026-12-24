@@ -600,6 +600,8 @@ function createTeamRepository(ctx: TeamContext) {
           lastDecisionId: null,
           clock: newClock(input.durationMin, now()),
           recapEdits: {},
+          ratings: {},
+          messages: "",
           createdAt: now(),
           finalizedAt: null,
         };
@@ -625,12 +627,31 @@ function createTeamRepository(ctx: TeamContext) {
         await tx.put("sessions", { ...s, clock: setRemaining(s.clock, minutes, now()) });
       }),
 
-    updateSession: (id: Id, patch: Partial<Pick<Session, "attendeeIds" | "scribeId" | "recapEdits">>) =>
+    updateSession: (id: Id, patch: Partial<Pick<Session, "attendeeIds" | "scribeId" | "recapEdits" | "messages">>) =>
       write(async (tx) => {
         const s = await live(tx, id);
         for (const person of patch.attendeeIds ?? []) await own(tx, "people", person);
         if (patch.scribeId) await own(tx, "people", patch.scribeId);
         await tx.put("sessions", { ...s, ...patch });
+      }),
+
+    /** Records one person's score or reason. A null score removes both. */
+    rateMeeting: (id: Id, personId: Id, patch: { score: number | null } | { reason: string }) =>
+      write(async (tx) => {
+        const s = await live(tx, id);
+        await own(tx, "people", personId);
+        if (!s.attendeeIds.includes(personId)) throw new RuleError("Only people in the room can rate the meeting.");
+        const ratings = { ...s.ratings };
+        const current = ratings[personId];
+        if ("reason" in patch) {
+          if (!current) return;
+          ratings[personId] = { ...current, reason: patch.reason };
+        } else if (patch.score === null) delete ratings[personId];
+        else {
+          if (!Number.isInteger(patch.score) || patch.score < 1 || patch.score > 10) throw new RuleError("Choose a rating from 1 to 10.");
+          ratings[personId] = { reason: current?.reason ?? "", score: patch.score };
+        }
+        await tx.put("sessions", { ...s, ratings });
       }),
 
     setPriorities: (id: Id, priorities: Priorities) =>

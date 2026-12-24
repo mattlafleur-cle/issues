@@ -68,8 +68,10 @@ If the browser closes while a clock is running, it keeps counting. Pausing exclu
 
 `src/domain/projection.ts` is the only route to presentation, recap, clipboard, print and history search. It copies named fields. Its input type has no advisor notes, so they cannot be passed in. The main column of the live screen uses the same audience view in normal and presentation modes.
 
+Individual meeting scores and reasons live on the session. The projection passes on the average and head count only.
+
 Recap edits are stored as differences on top of the recorded recap. The record itself never changes.
 
 ## Storage versions
 
-`src/storage/idb.ts` sets `DB_VERSION` and runs numbered migration steps. Add a step for each change and never edit one that has shipped. This first version had no earlier data to migrate.
+`src/storage/idb.ts` sets `DB_VERSION` and runs numbered migration steps. Add a step for each change and never edit one that has shipped. Version 2 added meeting ratings and messages to share. Older sessions and recaps get empty values and are otherwise unchanged.

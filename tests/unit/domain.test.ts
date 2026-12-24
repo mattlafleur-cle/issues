@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as clock from "@/domain/clock";
 import { addDays, isIsoDate, localDate } from "@/domain/dates";
-import { assignRank, newDraft, prioritiesProblem, validateDraft } from "@/domain/rules";
-import type { Priorities } from "@/domain/types";
+import { assignRank, completion, newDraft, prioritiesProblem, validateDraft } from "@/domain/rules";
+import type { Action, Priorities } from "@/domain/types";
 
 const MIN = 60_000;
 
@@ -101,5 +101,15 @@ describe("outcomes", () => {
     const d = { ...base, outcome: "follow_up" as const };
     expect(Object.keys(validateDraft(d, people)).sort()).toEqual(["bringBack", "detail", "reviewDate"]);
     expect(validateDraft({ ...d, detail: "Board", nextStep: "Ask", bringBackById: "p1" }, people)).toEqual({});
+  });
+});
+
+describe("follow-through", () => {
+  it("counts actions due in the seven days ending today, and ignores withdrawn ones", () => {
+    const a = (dueDate: string, status: "open" | "done" | "withdrawn") => ({ dueDate, status }) as Action;
+    const actions = [a("2026-03-04", "done"), a("2026-02-26", "open"), a("2026-02-25", "done"), a("2026-03-05", "open"), a("2026-03-01", "withdrawn")];
+    expect(completion(actions, "2026-03-04")).toEqual({ done: 1, total: 2 });
+    expect(completion(actions, "2026-03-04", 28)).toEqual({ done: 2, total: 3 });
+    expect(completion([], "2026-03-04")).toEqual({ done: 0, total: 0 });
   });
 });

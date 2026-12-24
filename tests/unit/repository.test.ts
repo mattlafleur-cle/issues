@@ -1,8 +1,10 @@
 import "fake-indexeddb/auto";
+import { openDB } from "idb";
 import { beforeEach, describe, expect, it } from "vitest";
 import { elapsed } from "@/domain/clock";
 import { buildAudienceView, buildSharedRecap, recapToText } from "@/domain/projection";
 import type { OutcomeKind, SolveDraft } from "@/domain/types";
+import { ALL_TABLES, SCOPED_TABLES } from "@/storage/adapter";
 import { createIdbAdapter } from "@/storage/idb";
 import { createRepository, type Repository, type TeamRepository } from "@/storage/repository";
 
@@ -110,6 +112,8 @@ describe("reuse and isolation", () => {
       () => b.t.advisorNotes(session.id),
       () => b.t.finalize(session.id),
       () => a.t.updateSession(session.id, { attendeeIds: [b.people[0]!.id] }),
+      () => a.t.rateMeeting(session.id, b.people[0]!.id, { score: 9 }),
+      () => b.t.rateMeeting(session.id, b.people[0]!.id, { score: 9 }),
       () => repo.team(b.client.id, a.team.id).load(),
       () => repo.team(a.client.id, b.team.id).load(),
     ];
@@ -264,6 +268,51 @@ describe("closing a session", () => {
     expect(w.snapshots[0]!.recap.actionsByOwner[0]).toMatchObject({ owner: "Ana", actions: [{ description: "Do x", dueDate: "2026-02-04" }] });
     expect((await t.sharedRecap(s.id)).issues[0]!.decision).toBe("Polished");
     await expect(t.saveWork(s.id, a.id, { realIssue: "late" })).rejects.toThrow(/finished/);
+  });
+
+  it("shares the average rating and messages, never who scored what or why", async () => {
+    const { t, people } = await newTeam("A");
+    const s = await start(t);
+    const [ana, ben] = [people[0]!.id, people[1]!.id];
+    await t.rateMeeting(s.id, ana, { score: 9 });
+    await t.rateMeeting(s.id, ben, { score: 6 });
+    await t.rateMeeting(s.id, ben, { reason: "PRIVATE-REASON" });
+    await t.updateSession(s.id, { messages: "Tell the crew\n\n Post the rule " });
+    await expect(t.rateMeeting(s.id, ana, { score: 11 })).rejects.toThrow(/1 to 10/);
+    const { recap } = await t.finalize(s.id);
+    expect(recap.rating).toEqual({ average: 7.5, count: 2 });
+    expect(recapToText(recap)).toContain("Meeting rating: 7.5 out of 10, from 2 people");
+    expect(recapToText(recap)).toContain("MESSAGES TO SHARE\n- Tell the crew\n- Post the rule");
+    expect(JSON.stringify(recap)).not.toContain("PRIVATE-REASON");
+    await expect(t.rateMeeting(s.id, ana, { score: 1 })).rejects.toThrow(/finished/);
+  });
+
+  it("leaves out scores from people no longer marked in the room", async () => {
+    const { t, people } = await newTeam("A");
+    const s = await start(t);
+    await t.rateMeeting(s.id, people[0]!.id, { score: 4 });
+    await t.updateSession(s.id, { attendeeIds: [people[1]!.id] });
+    await expect(t.rateMeeting(s.id, people[0]!.id, { score: 5 })).rejects.toThrow(/in the room/);
+    expect((await t.finalize(s.id)).recap.rating).toBeNull();
+  });
+
+  it("upgrades workspaces saved by the first version", async () => {
+    const old = await openDB("upgrade-test", 1, {
+      upgrade(db) {
+        for (const name of ALL_TABLES) {
+          const store = db.createObjectStore(name, { keyPath: "id" });
+          if ((SCOPED_TABLES as string[]).includes(name)) store.createIndex("byTeam", "teamId");
+        }
+      },
+    });
+    await old.put("sessions", { id: "s", teamId: "t", meetingName: "Kept" });
+    await old.put("snapshots", { id: "s", teamId: "t", recap: { meetingName: "Kept" } });
+    old.close();
+    const db = createIdbAdapter("upgrade-test");
+    const [session, snapshot] = await db.run("read", async (tx) => [await tx.get("sessions", "s"), await tx.get("snapshots", "s")] as const);
+    expect(session).toMatchObject({ meetingName: "Kept", ratings: {}, messages: "" });
+    expect(snapshot!.recap).toMatchObject({ meetingName: "Kept", rating: null, messages: "" });
+    await db.close();
   });
 
   it("raises an unfinished action once", async () => {

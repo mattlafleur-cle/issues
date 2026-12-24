@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { AddPerson } from "@/components/add-person";
 import { GoLink } from "@/components/app-gate";
+import { CompletionRate } from "@/components/completion-rate";
 import { PlaybookEditor } from "@/components/playbook-editor";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Badge, Card, Field, Input, Select } from "@/components/ui/field";
 import { formatDate } from "@/domain/dates";
-import { FOLLOW_UP_LABELS, isOverdue, isReviewDue } from "@/domain/rules";
+import { averageRating, FOLLOW_UP_LABELS, GOOD_RATING, isOverdue, isReviewDue } from "@/domain/rules";
 import type { PlaybookContent } from "@/domain/types";
 import { useAdvisorNotes, useToday, useWorkspace } from "@/lib/data";
 import { announce, saves } from "@/lib/saves";
@@ -130,6 +131,9 @@ function Preparation() {
   const due = w.issues.filter((i) => isReviewDue(i, today));
   const open = w.issues.filter((i) => i.status === "open");
   const oldest = [...open].sort((a, b) => a.createdAt - b.createdAt).slice(0, 5);
+  const lastSession = w.sessions.find((s) => s.id === last?.id);
+  const rating = lastSession && averageRating(lastSession);
+  const fixes = lastSession?.attendeeIds.map((id) => lastSession.ratings[id]).filter((r) => r && r.score < GOOD_RATING && r.reason.trim()) ?? [];
   const heading = "font-semibold";
 
   if (!last && open.length === 0 && actions.length === 0)
@@ -147,6 +151,18 @@ function Preparation() {
   return (
     <section className="space-y-6" aria-label="Preparation">
       <h2 className="text-lg font-semibold">Before you start</h2>
+      <CompletionRate />
+      {rating && (
+        <div className="space-y-2">
+          <h3 className={heading}>Last meeting rated {rating.average} out of 10</h3>
+          {fixes.length > 0 && (
+            <>
+              <p className="text-sm text-muted">Fix this time:</p>
+              <ul className="list-disc space-y-1 pl-5">{fixes.map((r, n) => <li key={n}>{r!.reason}</li>)}</ul>
+            </>
+          )}
+        </div>
+      )}
       <div className="space-y-2">
         <h3 className={heading}>Actions not finished ({actions.length})</h3>
         {actions.length === 0 && <p className="text-muted">Everything agreed so far is done.</p>}

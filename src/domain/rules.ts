@@ -1,4 +1,4 @@
-import { isIsoDate } from "./dates";
+import { addDays, isIsoDate } from "./dates";
 import type {
   Action,
   FollowUpKind,
@@ -9,6 +9,7 @@ import type {
   Priorities,
   Session,
   SolveDraft,
+  Terminology,
 } from "./types";
 
 export const OUTCOME_LABELS: Record<OutcomeKind, string> = {
@@ -90,6 +91,30 @@ export function validateDraft(d: SolveDraft, peopleIds: ReadonlySet<Id>): Record
 }
 
 export const isOverdue = (a: Action, today: IsoDate) => a.status === "open" && a.dueDate < today;
+
+/** The share of due actions a healthy team finishes each week. */
+export const ACTION_GOAL = 0.9;
+
+/** Counts actions due in the days ending today, done or not. Late finishes count as done. */
+export function completion(actions: readonly Action[], today: IsoDate, days = 7): { done: number; total: number } {
+  const after = addDays(today, -days);
+  const due = actions.filter((a) => a.status !== "withdrawn" && a.dueDate > after && a.dueDate <= today);
+  return { done: due.filter((a) => a.status === "done").length, total: due.length };
+}
+
+/** A score below this asks for a reason, so the team can fix it next time. */
+export const GOOD_RATING = 8;
+
+/** Average of the people in the room, to one decimal. Null when nobody has scored. */
+export function averageRating(session: Pick<Session, "ratings" | "attendeeIds">): { average: number; count: number } | null {
+  const scores = session.attendeeIds.flatMap((id) => session.ratings[id]?.score ?? []);
+  if (scores.length === 0) return null;
+  return { average: Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10, count: scores.length };
+}
+
+/** Issue sources are stored under neutral names and shown in the team's own words. */
+export const sourceLabel = (source: string, terms: Terminology) =>
+  source === "Metric" ? "Scorecard" : source === "Quarterly priority" ? terms.quarterlyPriority : source;
 
 /** Carried over means it was already on the list when an earlier session finished. */
 export const isCarriedOver = (issue: Issue, sessions: readonly Session[]) =>

@@ -32,7 +32,7 @@ No cloud account, key or paid service is needed. The app makes no outside reques
 4. **Identify and Discuss (1 minute).** Offer a prompt. Write the real issue in the room's words, for example "Nobody owns the first two weeks of onboarding." Move to Discuss, type a note, then press **Tangent** and capture a side topic. The cursor returns to your note. Try **Present** to see what the room sees.
 5. **Solve (1 minute).** Choose **Solved with actions**. Record who owns onboarding, then name who will publish one checklist. The due date is already seven days out. Read it back and confirm. The app then asks about "Mentor check-ins are being skipped". Decide with the room. Nothing closes by itself.
 6. **Change clients (1 minute).** Choose **Switch client**. The session is saved and paused. Start IDS for Summit Fabrication: same approach, 60 minutes, its own wording, none of Harbor's content.
-7. **Come back (30 seconds).** Switch again and choose **Resume IDS** for Harbor. The clock, stage and notes are where you left them. Choose **Wrap up** to review, copy or print the recap.
+7. **Come back (30 seconds).** Switch again and choose **Resume IDS** for Harbor. The clock, stage and notes are where you left them. Choose **Wrap up** to rate the meeting, note messages to share, and review, copy or print the recap.
 
 **Reset demos** restores the three seeded teams only.
 
@@ -41,6 +41,9 @@ No cloud account, key or paid service is needed. The app makes no outside reques
 - Press **N** to add an issue and **T** for a tangent, whenever the cursor is not in a text field. In the priority list, **1**, **2** and **3** rank the issue you are on.
 - Opening another client's team pauses any session still running elsewhere, including in another tab.
 - Advisor-only notes are hidden in presentation, recaps, copies and print. They are visible on the normal screen, so choose **Present** before sharing it.
+- **Actions done** counts actions due in the seven days ending today, against a goal of 90 percent. Late finishes count as done.
+- When adding an issue, **Came from** records whether it started with the Scorecard, a Rock, a headline or something else. The Issues List can be filtered by it.
+- The recap shows the average meeting rating. Individual scores and reasons never appear in it. Reasons for scores below 8 return, without names, when you prepare the next session.
 - Shared notes are shown to the room but are left out of the recap.
 
 ## Checks

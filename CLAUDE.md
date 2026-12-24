@@ -10,7 +10,7 @@ Read [PRODUCT_VISION.md](PRODUCT_VISION.md) for intent and [ARCHITECTURE.md](ARC
 
 ## Scope
 
-Milestone 1 only: the IDS block, local, one operator. The owner also asked for the completion rate, issue sources, meeting rating, messages to share and the inbox. Intake into the inbox is undecided, so do not build a channel for it. Do not add other agenda segments, disabled tabs or placeholders. [ROADMAP.md](ROADMAP.md) items are documentation until the owner asks for them.
+Milestone 1 only: the IDS block, local, one operator. The owner also asked for the completion rate, issue sources, meeting rating, messages to share and the inbox. Intake into the inbox is undecided, so do not build a channel for it. Do not add other agenda segments, disabled tabs or placeholders. [ROADMAP.md](ROADMAP.md) items are documentation until the owner asks for them. Going online (Milestone 2) is decided but not started: do not begin it, and do not make choices that would block it.
 
 ## Rules to keep
 

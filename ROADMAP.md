@@ -12,7 +12,9 @@ Added at the owner's request: weekly action completion rate, issue sources, meet
 
 Everything below is planning only. None of it is built, and the app has no placeholder screens for it.
 
-## Milestone 2: hosted client access
+## Milestone 2: hosted client access (decided, not started)
+
+The owner has confirmed the app will go online. The timing is open, and work starts only when the owner says so. Three parts are required before any real client data is used: a hosted database with backups, logins, and server-side rules that keep each client's data separate.
 
 - Consider Supabase, with authentication, organization and team permissions enforced on the server, row-level security, tested tenant isolation, backups and practiced recovery.
 - Advisors assigned to specific clients. Designated client administrators, facilitators, scribes, participants and observers.
